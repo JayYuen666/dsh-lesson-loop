@@ -1,9 +1,13 @@
-Field names, defaults and ranges are in the in-card ⓘ help and the bundled README; every setting except the three restart-only values applies without restarting the host.
+# Lesson loop
 
-**The rule list is not a settings grid.** Each rule is acted on from its own card — arm, edit, demote, archive, reject, revive; a batch toggle would let one turn change every rule at once. Archived and rejected cards can be **deleted permanently**; that is irreversible and needs a second click to confirm.
+![Bus hub: the shared evidence bus links reporting, candidate merge, human review, injection and measurement into one loop, with demote, decay flag, revive and digest as maintenance paths.](images/capability-map.svg)
 
-**Restart-only values.** `digestTimeoutMs`, `decayIntervalMs` and `maxInjectedRules` live in the `config:` block of this plugin's row and take effect on restart.
+![Ring main path: evidence, merge, review, armed, inject and measure in sequence; demote, decay flag, revive and digest branch off the ring.](images/lesson-lifecycle.svg)
 
-**Data and integration.** Evidence arrives from danger guard, quality gate and session rescue over the shared lesson bus; rules, lessons and the session ledger share one SQLite database at `$DSH_HOME/data/lesson-loop/lesson-loop.db`. Schema, concurrency and retention details are in the README.
+![Settings card: four loop toggles, six promotion and decay thresholds, two capacity caps and one evidence page size — thirteen fields; outside the card are digestTimeoutMs, decayIntervalMs and maxInjectedRules.](images/settings-card.svg)
 
-Issues and pull requests: [https://github.com/JayYuen666/dsh-lesson-loop/issues](https://github.com/JayYuen666/dsh-lesson-loop/issues).
+![Metrics and review: the violation, suppressed and samples counters, the recurrence formula, four demotion gates, undeterminable rules, and the six per-card actions with delete's second confirmation.](images/metrics-review.svg)
+
+![Integration surface: danger-guard, quality-gate and session-rescue report through the optional lessonLoop service; settings is the required host service, the rest are optional; the shared client row must stay enabled; one SQLite database and five Remote methods.](images/integration-surface.svg)
+
+Issues and PRs: https://github.com/JayYuen666/dsh-lesson-loop/issues

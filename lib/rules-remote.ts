@@ -21,9 +21,7 @@
 
 import type { Context } from "@deepseek-ai/cordis";
 import { TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
-import { isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
-import { errorText } from "@jayyuen66/dsh-plugin-shared/lib/errors";
-import { markRemote } from "@jayyuen66/dsh-plugin-shared/lib/remote-marker";
+import { clampInt, isRecord, errorText, markRemote } from "@jayyuen66/dsh-plugin-shared/tool";
 
 import type { LessonStore, RuleCard } from "./lesson-store.ts";
 import { fill } from "./messages.ts";
@@ -271,7 +269,7 @@ function limitOf(request: unknown): number {
   }
   // floor 之后可能是 0（例如合法请求 limit: 0.5）：store 把 limit <= 0 当全量，
   // 那会让小数请求绕过有界载荷防线，所以归一后的下限是 1。
-  return Math.max(1, Math.min(Math.floor(raw), LESSONS_MAX_LIMIT));
+  return clampInt(raw, 1, LESSONS_MAX_LIMIT, LESSONS_DEFAULT_LIMIT);
 }
 
 /**
@@ -479,7 +477,7 @@ export class LessonRulesService extends TypertRemoteService {
   }
 }
 
-// 标记实现收口在 shared 的 ./lib/remote-marker（0.2.5 起）：本仓不再维护一份程序化
+// 标记实现收口在 shared 的 `markRemote`（现经 `./tool` 导出；0.2.5 起先落在 `lib/remote-marker`）：本仓不再维护一份程序化
 // 装饰器副本，调用形状与官方 @Remote 逐位等价（TC39 形状说明见该模块）。
 markRemote(LessonRulesService.prototype, "stats");
 markRemote(LessonRulesService.prototype, "rules");

@@ -8,15 +8,14 @@
 // recentLessons / lessonsCount），测试也按这层边界直接取用。
 //
 // 内容零截断是这层的承诺：`maxBytes` 只是磁盘保险丝（0 = 不设上限），裁尾那一步在
-// lib/jsonl-fuse.ts，判据本体在 shared/lib/jsonl.ts，与 ctx-observe 同源。
+// lib/jsonl-fuse.ts，判据本体在 shared/lib/jsonl.ts，与同类实现同源。
 //
 // 写入不再是不加锁的 append：走 jsonl-fuse 的 `appendUnderFuse`——「先裁后写」在同一把跨进程
 // 锁里（裁剪的读改写与别的进程的追加曾互相覆盖，见该文件头），本层只负责行边界与失败日志。
 
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
-import { errorText } from "@jayyuen66/dsh-plugin-shared/lib/errors";
+import { isRecord, errorText, isEnoent } from "@jayyuen66/dsh-plugin-shared/tool";
 import { appendUnderFuse } from "./jsonl-fuse.ts";
 
 /** JSONL 单行容错解析：坏行/非对象 → null（供 readJsonl 计 bad）。 */
@@ -143,11 +142,6 @@ function parseLedger(text: string): { rows: Record<string, unknown>[]; bad: numb
     }
   }
   return { rows, bad };
-}
-
-/** ENOENT 判据：文件不存在（含读取途中被删）按"没有"处理，其余错误按"读不到"处理。 */
-function isEnoent(error: unknown): boolean {
-  return isRecord(error) && error["code"] === "ENOENT";
 }
 
 /**

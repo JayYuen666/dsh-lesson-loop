@@ -3,7 +3,8 @@
 //
 // 为什么与 lib/lesson-jsonl.ts 分家：那一份管"流水怎么写进去、怎么读回来"，这一份管"磁盘
 // 快撑不住时砍掉多少"。两件事的判据来源不同——裁尾算法本体在 shared/lib/jsonl.ts（与
-// ctx-observe 同源、穷举比对磁盘内容后无分歧），本文件只另外负责**触发策略**（只在
+// 同类实现同源；抽取后前导空行处理有意收紧过一次——旧版最多剥一个 LF，新版剥尽所有
+// CRLF/LF 前导空行，记录行内容不变），本文件只另外负责**触发策略**（只在
 // maxBytes > 0 时收缩，出厂默认 0 = 永不截断，那是写进本包 README 的承诺）、**错误出口**
 // （裁剪失败只吞不抛，绝不误伤紧接着的这次追加）与**并发纪律**（锁）。
 //
@@ -32,9 +33,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { errorText } from "@jayyuen66/dsh-plugin-shared/lib/errors";
-import { shrinkJsonlTail } from "@jayyuen66/dsh-plugin-shared/lib/jsonl";
-import { isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
+import { errorText, isEnoent, shrinkJsonlTail } from "@jayyuen66/dsh-plugin-shared/tool";
 
 /** 锁文件视为陈旧的**基础**阈值：正常临界区是同步调用，量级在毫秒；超时只可能是持有者
  *  死了（进程崩溃/被 SIGKILL）或临界区被大文件拖慢。没有这一层，一次崩溃会让该文件的
@@ -56,11 +55,6 @@ const STALE_BYTES_PER_MS = 20_480;
  *  0o700 只覆盖"目录由本进程创建"的形态，缓存目录常由宿主预先建好，文件这一道必须
  *  自己统一处理，否则 appendFileSync 按 0o666 & umask（常见 0644）建出来。 */
 const LEDGER_FILE_MODE = 0o600;
-
-/** ENOENT判据（与 lib/lesson-jsonl.ts 同一种做法）：只把"文件确实不在"当成被覆盖。 */
-function isEnoent(error: unknown): boolean {
-  return isRecord(error) && error["code"] === "ENOENT";
-}
 
 /** 本次进程的锁持有者令牌：写进锁文件正文，释放时据此确认"这锁还是我的"。
  *  进程号只用于事后读日志时对得上是谁，唯一性由 randomUUID 给。 */

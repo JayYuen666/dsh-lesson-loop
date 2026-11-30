@@ -1,0 +1,12 @@
+// lesson-loop/tsconfig.host.json —— host 半的独立程序，只做“无 DOM”检查。
+//
+// 发布声明退役后，原先由发布声明那条构建的 `lib: ["ES2024"]` 承担的那条判据搬到这里：
+// host.ts 与 lib/** 在 Node 里运行，误用 window / document 一类浏览器全局时，
+// 不能因为测试侧需要 DOM 而整份程序放行。include 只收宿主面；客户端与测试各有自己的配置。
+{
+  "extends": "@jayyuen66/dsh-plugin-shared/config/tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"]
+  },
+  "include": ["host.ts", "lib/**/*.ts"]
+}

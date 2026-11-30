@@ -41,7 +41,7 @@ import { logged, loggedText } from "./setup-logs.ts";
 // 本包不再有本地 `describeError`：catch 值转日志文本走 shared 的 errorText。
 // 这里保留两条断言（逐字搬自被删的那份）不是重复劳动，而是**消费方针**：shared 的
 // errors 子路径若改名/掉出 dependencies，本包所有 catch 站点都会在运行期才炸。
-import { errorText } from "@jayyuen66/dsh-plugin-shared/lib/errors";
+import { errorText } from "@jayyuen66/dsh-plugin-shared/tool";
 import {
   MAX_EVIDENCE_DETAIL_CHARS,
   MAX_EVIDENCE_ENTRIES,
@@ -1052,8 +1052,7 @@ describe("lesson-store：台账、规则库与度量", () => {
       // 存量库形态：整片抹掉 recurrences（模拟旧版本写下的库，端口侧热加载）
       facet.setExternally(
         store.rules().map((rule) => {
-          const { recurrences, ...rest } = rule;
-          void recurrences;
+          const { recurrences: _recurrences, ...rest } = rule;
           return rest;
         }),
       );

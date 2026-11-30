@@ -4,17 +4,17 @@
 // 分两层：模块级纯函数（ruleMetaLines / saveBarStatus / buildConfigRows …）逐条钉串，
 // 再由「整卡渲染」一节把卡片 外壳 与五种状态的规则卡各渲染一遍，钉住两语的真实文本。
 //
-// 为什么不挂 DOM：本包 devDependencies 里没有 jsdom / @testing-library（样板包 ctx-observe
+// 为什么不挂 DOM：本包 devDependencies 里没有 jsdom / @testing-library（同类插件
 // 有，本包没引也不该为测试新增依赖）。而卡片全部节点都是 createElement 产物（纯对象），
 // 把 react 的两个钩子换成常量桩后函数组件就能就地调用，整棵树直接走读文本——渲染路径、
-// 组件嵌套与真实浏览器里一致，只是不驱动状态迁移。样式 effect 用到的 document 走
-// vi.stubGlobal。
+// 组件嵌套与真实浏览器里一致，只是不驱动状态迁移。document 替身只用于断言
+// apply 不向页面写样式。
 /// <reference types="node" />
 import { describe, it, afterEach, vi } from "vitest";
 import type { ConfigFormSnapshot } from "@deepseek-ai/dsh-client-ui-settings/client";
 import type { Context } from "@deepseek-ai/cordis";
 import type { BuiltInLocaleId } from "@deepseek-ai/dsh-client-locale/client";
-import type { LocaleDictOf } from "@deepseek-ai/dsh-client-ui-slots";
+import type { LocaleDictOf } from "@deepseek-ai/dsh-client-ui-slots/client";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -101,7 +101,7 @@ function fillTemplate(text: string, params: Record<string, unknown>): string {
  * （官方 `LocaleRuntime.lookup` 在 active 语言与 fallback 链都 miss 后的行为）。
  * 表按 `Record<string, string>` 承载而不是 `UiMessages`：merge 进 `LocaleNamespaceMap`
  * 之后官方 `TranslateNS<NS>` 的键域是「本包键 ∪ `common` 命名空间键」（官方
- * `LocaleKeysOf`，installed `dsh-client-ui-slots/lib/types/index.d.ts:59`），按 `UiMessages`
+ * `LocaleKeysOf`，installed `dsh-client-ui-slots/lib/types/index.d.ts`），按 `UiMessages`
  * 索引那条并集在编译期就红，而运行时真相是回落。展开成字面量是为了拿到隐式索引签名
  * （`UiMessages` 是 interface，本身给不出）。
  * ⚠ 本包改成官方 `Translate` 时实测到的红字就是这个形状：
@@ -171,10 +171,7 @@ interface RowView {
 }
 
 /** 写入回调的哑目的：配置行只要渲染出文案，本测试不驱动保存。 */
-function ignoreWrite(field: string, value: unknown): void {
-  void field;
-  void value;
-}
+const ignoreWrite = (): void => undefined;
 
 /** 字段元素 props → 配置行视图（长说明落 detail 位时同一张表照读）。 */
 function rowOf(entry: { field?: string; label?: string; hint?: string; detail?: string }): RowView {
@@ -219,16 +216,13 @@ function configRows(translator: Translate): RowView[] {
     frozen: false,
     eff: (): unknown => undefined,
     setField: ignoreWrite,
-    clearField: (field: string): void => {
-      ignoreWrite(field, undefined);
+    clearField: (_field: string): void => {
+      ignoreWrite();
     },
     // 越界那两位：本文件只读渲染产物、不驱动保存，所以给不改变任何状态的哑实现
     // （数字框在合法值上不会调 reportInvalid，resetToken 只用于父值不变时清草稿）。
     resetToken: 0,
-    reportInvalid: (field: string, invalid: boolean): void => {
-      void field;
-      void invalid;
-    },
+    reportInvalid: (): void => undefined,
   };
   const sections = [
     buildLoopSection(inputs),
@@ -393,8 +387,8 @@ function textOf(node: unknown): string {
   return textOf(pickFrom(props, "children"));
 }
 
-/** 写入回调的哑目的（本测试不驱动保存）。0.2.1-alpha.2 的 `ConfigForm.mutate` 回**受理结果**
- *  （true=宿主接受；installed config-form-types.d.ts:52），卡片消费它：false 时报错并
+/** 写入回调的哑目的（本测试不驱动保存）。当前宿主的 `ConfigForm.mutate` 回**受理结果**
+ *  （true=宿主接受；installed config-form-types.d.ts），卡片消费它：false 时报错并
  *  保留草稿（见 src/client-entry.ts 的 LlcCardProps / save），故假件回 true。 */
 const noWrite = async (): Promise<boolean> => true;
 const noOp = (): void => {
@@ -416,7 +410,7 @@ function cardText(translator: Translate): string {
 }
 
 /** 单条规则卡（含动作按钮）的文本。 */
-/** 规则读取接口的最小替身：文本用例不触发动作，四个方法只为满足组件契约。 */
+/** 规则读取接口的最小替身：文本用例不触发动作，五个方法只为满足组件契约。 */
 const fakeRulesRemote = {
   stats: async () => ({}),
   rules: async () => ({ ok: true, rules: [] }),
@@ -529,8 +523,8 @@ describe("整卡渲染（两语，直读 createElement 产物）", () => {
 interface CardPayload {
   t: Translate;
   hooks: { card: { getSnapshot: () => unknown; subscribe: () => () => void } };
-  /** 直通 0.2.1-alpha.2 `ConfigForm` 的原子写口：`mutate(ops, revision) => Promise<boolean>`
-   *  （installed config-form-types.d.ts:52），`true` = 宿主受理、false = 拒绝/跳过，
+  /** 直通当前宿主 `ConfigForm` 的原子写口：`mutate(ops, revision) => Promise<boolean>`
+   *  （installed config-form-types.d.ts），`true` = 宿主受理、false = 拒绝/跳过，
    *  只有传输失败才 reject。 */
   mutate: (ops: readonly unknown[], revision?: number) => Promise<boolean>;
 }
@@ -546,7 +540,7 @@ describe("apply 接线：两语字典注册与 translator 下发", () => {
     vi.unstubAllGlobals();
   });
 
-  it("register 两语 → bind 出 t → 槽位 payload 带 t；清理回收样式/locale/slot（表单是共享的，卡片不动它）", () => {
+  it("register 两语 → bind 出 t → 槽位 payload 带 t；清理回收 locale/slot，且不写 document.head（表单是共享的，卡片不动它）", () => {
     const appended: FakeStyleTag[] = [];
     const removed: FakeStyleTag[] = [];
     vi.stubGlobal("document", {
@@ -570,7 +564,7 @@ describe("apply 接线：两语字典注册与 translator 下发", () => {
     });
     /** apply 期间注册进官方 locale 的字典（命名空间 + 语言 + 该语字典），供双语断言。
      *  官方 `register` 的类型化重载**一次交齐两语**（installed
-     *  `dsh-client-locale/lib/types/client/index.d.ts:199`），测试替身按语言摊平成逐语记录，
+     *  `dsh-client-locale/lib/types/client/index.d.ts`），测试替身按语言摊平成逐语记录，
      *  好让下面的断言与旧的「两语各注册一次」逐字同形。字典内容直接绑官方
      *  `LocaleDictOf<本包命名空间>`：本包少一个键、多一个键都先在测试替身这里编译失败。 */
     const registered: {
@@ -580,7 +574,7 @@ describe("apply 接线：两语字典注册与 translator 下发", () => {
     }[] = [];
     const localeRows: [string, string][] = [];
     const boundNs: string[] = [];
-    /** apply 向 `configForms.get()` 要过哪些条目 id（0.2.1-alpha.2：条目 id == 命名空间）。 */
+    /** apply 向 `configForms.get()` 要过哪些条目 id（当前宿主：条目 id == 命名空间）。 */
     const formEntryIds: string[] = [];
     /** apply 经 `configForms.whileServed()` 盯过哪些命名空间（卡片声明跟着 served 走）。 */
     const servedNamespaces: string[][] = [];
@@ -604,8 +598,8 @@ describe("apply 接线：两语字典注册与 translator 下发", () => {
       unset: async (): Promise<boolean> => true,
       // 官方 ConfigForm 的第五位（路径级原子写入）：本卡不走它，但类型声明要求在位。
       mutate: async (): Promise<boolean> => true,
-      // 假件**留着** dispose 这根绊线：0.2.1-alpha.2 的消费契约 `ConfigForm`
-      // （installed config-form-types.d.ts:33-71）里没有 dispose，卡片一旦去销毁
+      // 假件**留着** dispose 这根绊线：当前宿主的消费契约 `ConfigForm`
+      // （installed config-form-types.d.ts）里没有 dispose，卡片一旦去销毁
       // provider 持有的那张共享表单，下面 disposed 的精确全等清单就会多出 "scope"。
       dispose: (): void => {
         disposed.push("scope");
@@ -666,7 +660,7 @@ describe("apply 接线：两语字典注册与 translator 下发", () => {
           formEntryIds.push(entryId);
           return scope;
         },
-        // 官方 `ConfigForms.whileServed`（installed config-form.d.ts:138-151）：宿主 served
+        // 官方 `ConfigForms.whileServed`（installed config-form.d.ts）：宿主 served
         // 本命名空间时才跑 register，返回一枚收尾 disposer（本假件同步跑、同步收）。
         whileServed: (namespaces, register) => {
           servedNamespaces.push([...namespaces]);
@@ -678,7 +672,7 @@ describe("apply 接线：两语字典注册与 translator 下发", () => {
       locale: {
         // 官方**类型化**那条 register：两语一次交齐、回**一枚** disposer。旧写法是逐语
         // 三参 + 两个 disposer，宿主侧走的正是同一个 `Object.entries(dicts)` 分支
-        // （installed dsh-client-locale/lib/client.js:1387-1413），故这里按语言摊平记录、
+        // （installed dsh-client-locale/lib/client.js），故这里按语言摊平记录、
         // 把那枚 disposer 逐项展开，下面的断言逐字不改。
         register: (ns, dicts: Record<BuiltInLocaleId, LocaleDictOf<LocaleNs>>): (() => void) => {
           for (const [localeId, dict] of Object.entries(dicts)) {
@@ -699,7 +693,7 @@ describe("apply 接线：两语字典注册与 translator 下发", () => {
     };
     apply(ctx);
 
-    // 卡片要的是**本条目那张**共享表单，且只取一次（0.2.1-alpha.2 没有 register 声明 ns 这一步：
+    // 卡片要的是**本条目那张**共享表单，且只取一次（当前宿主没有 register 声明 ns 这一步：
     // 命名空间 = profile 条目 id）。取错 id 的形状是「卡片能打开、保存却写进别的条目」，
     // 故两侧都钉：卡片侧的常量 NS 与包体里的条目 id 必须同源。
     assert.deepEqual(formEntryIds, [NS], "设置卡仍绑自己那一段（条目 id == 命名空间）");
@@ -732,26 +726,26 @@ describe("apply 接线：两语字典注册与 translator 下发", () => {
     );
     // 下发的 translator 直接吃官方字典：同一渲染点换成 tEn 就是整卡换语言
     assert.equal(injected.t("chipCandidates", { count: 2 }), "候选 2");
-    // 回收顺序即 apply 的注册顺序：样式 → locale 两语 → 槽位。槽位的 disposer 只注销，
-    // **不再** dispose 表单——0.2.1-alpha.2 的 `configForms.get(entryId)` 交回的是 provider 持有的
-    // 共享表单（installed config-form.d.ts:133-137，实例按 entryId 缓存在 provider 的
-    // forms 表里），消费契约 `ConfigForm`（config-form-types.d.ts:33-71）里根本没有
+    // 回收顺序即 apply 的注册顺序：locale 两语 → 槽位。槽位的 disposer 只注销，
+    // **不再** dispose 表单——当前宿主的 `configForms.get(entryId)` 交回的是 provider 持有的
+    // 共享表单（installed config-form.d.ts，实例按 entryId 缓存在 provider 的
+    // forms 表里），消费契约 `ConfigForm`（config-form-types.d.ts）里根本没有
     // dispose；slot collapse 会跑本 disposer 再重跑工厂（installed
-    // dsh-client-ui-renderer/lib/types/client/registry.d.ts:100），卡片自己销毁表单 =
-    // 重挂之后写入永久静默丢弃（0.1.6 那个坑）。假件上的 dispose 绊线仍在：清单里
+    // dsh-client-ui-renderer/lib/types/client/registry.d.ts），卡片自己销毁表单 =
+    // 重挂之后写入永久静默丢弃（早期宿主那个坑）。假件上的 dispose 绊线仍在：清单里
     // 出现 "scope" 即红。
     assert.deepEqual(
       disposed,
       ["locale:zh", "locale:en", "slot"],
       "清理逐项回收，一项不落，也不许多回收那张共享表单",
     );
-    assert.equal(appended.length, 2, "共享样式与卡片自有样式各一枚");
+    assert.equal(appended.length, 0, "客户端不得向 document.head 写入样式");
     assert.deepEqual(
       appended.map((tag) => tag.id),
-      ["dsh-card-ui-css", "lesson-loop-card-css"],
-      "共享样式先注入，卡片差异样式随后",
+      [],
+      "样式统一由宿主 renderer 管理",
     );
-    assert.equal(removed.length, 2, "样式 disposer 已把两枚移除");
+    assert.equal(removed.length, 0, "没有客户端样式 disposer");
   });
 
   it("inject 声明含 locale 与 configForms（宿主据此把官方能力注进 client 半）", () => {
@@ -759,8 +753,8 @@ describe("apply 接线：两语字典注册与 translator 下发", () => {
     assert.ok(inject.includes("slots"));
     // configForms 取代 0.1.6 的 settingsScope（该服务在 installed 0.2.1-alpha.2 全树零命中，
     // 继续注入它 = 整条 client 入口挂不上）：契约源 installed
-    // dsh-client-ui-settings/lib/types/client/config-form.d.ts:94-98（Context 增强）
-    // 与 :137（get(entryId)）。
+    // dsh-client-ui-settings/lib/types/client/config-form.d.ts（Context 增强）
+    // 与同文件的 get(entryId)。
     assert.ok(inject.includes("configForms"), "缺了 configForms 卡片拿不到写口，保存整条静默失败");
     // 精确全等清单（不只是包含判定）：多一项 = 白要宿主能力，少一项 = apply 里读到 undefined。
     assert.deepEqual(inject, ["slots", "configForms", "locale"]);

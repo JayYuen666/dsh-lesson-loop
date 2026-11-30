@@ -1,9 +1,10 @@
 // lesson-store：教训总线的领域核心（纯 TS，宿主依赖只从 RulesRepository 端口进来）。
 //
 // 职责（五段闭环的"写入 + 度量 + 衰减"全部在这里）：
-//   写入 —— 教训全量落 **官方 cache 目录**的事件流水 JSONL（默认不设上限；可选
-//           maxBytes 仅作磁盘保险，不为省 token 截断内容——用户拍板"保持功能强大"）；
-//           cache 是 dsh 定位的"可丢弃派生数据"目录，流水正是这一类；
+//   写入 —— 规则、教训流水与会话台账同住 SQLite lesson-loop.db（lib/lesson-db.ts）；
+//           `lessonsFile` 只是 SQLite 不可用时的 JSONL 兜底，库可用时优先用
+//           `lessons` 端口。旧设置里的 `rules` 数组与旧事件 JSONL 只在库为空时
+//           一次性导入、不回写（lib/db-migration.ts、lib/rules-namespace.ts）。
 //   蒸馏 —— 同 (project, category, signature) 教训达 promoteThreshold 归并为
 //           候选规则卡（statement 由分类模板按当前语言起草、人工可改；模板见
 //           lib/messages.ts，已落库的正文是用户数据、永不随语言改写）；
@@ -22,16 +23,13 @@
 //           （既非违规亦无一次干净命中，机器无从裁定），保留 armed 交人工，
 //           由 /stats 与卡片显式提示——不再静默归档（人工仍可手动归档）。
 //
-// 规则库的存放位置是设置命名空间（= 本包 profile 条目 id `lesson-loop`）里的 `rules`
-// 数组字段（见 lib/rules-namespace.ts）。
-// 本文件只依赖 RulesRepository 端口：读 = 拿"这一刻"的数组 + revision，写 = 带
-// revision 的 CAS。多进程共库的纪律因此从"读前对齐磁盘指纹"变成"写前重读 + CAS
-// 重读重放"（LessonStore.commit），**绝不把基于陈旧读的整数组写回去**。
+// 本文件只依赖 RulesRepository 端口：读 = 拿"这一刻"的规则数组 + revision，
+// 写 = 带 revision 的 CAS；生产实现是 lib/lesson-db.ts 的 SQLite 适配器，
+// 旧设置面只作为迁移输入（createRulesRepository 的合成面，不生产写回）。
 
 import { randomUUID } from "node:crypto";
-import { deriveProjectKey } from "@jayyuen66/dsh-plugin-shared/lib/project-key";
+import { deriveProjectKey, arrayOf, fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/tool";
 import type { LessonLoopMessages } from "./messages.ts";
-import { fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
 import type { RuleActionName } from "./rules-shape.ts";
 // 事件流水的写到磁配置内容（追加/读取/磁盘保险丝）在 lib/lesson-jsonl.ts：这一层的失败纪律是"只日志、
 // 不抛穿热路径"，与本文件的规则库 CAS 回执是两件事，因此分家。
@@ -236,11 +234,7 @@ function countField(value: unknown, fallback: number): number {
   return Math.trunc(parsed);
 }
 
-/** 未知数组：非数组退空表（不经 any 扩散，逐元素仍是 unknown）。 */
-export function unknownArray(value: unknown): readonly unknown[] {
-  return Array.isArray(value) ? value : [];
-}
-
+export const unknownArray = arrayOf;
 // ── 类型 ──────────────────────────────────────────────────────────────────
 
 /**
@@ -1067,9 +1061,10 @@ export class LessonStore {
     };
   }
 
-  /** 磁盘保险丝（settings 运行时可调；0 = 不设上限）。**这个字段唯一的写入归一口**：
-   *  非有限值与负数一律落 0——appendJsonl 判的是 `maxBytes > 0`，退 0 与留着负数是同
-   *  一件事，但只有归一过一次，读侧才不必再猜"库里那个数是不是半截的"。 */
+  /** 磁盘保险丝（settings 运行时可调；0 = 不设上限）。这个字段有几个性质不同的写入口：
+   *  构造入口的 `boot.maxLessonsBytes` 由 host schema（`natural().max(1GiB).default(0)`）兜住；
+   *  `configure` 只收有限数——NaN/±Infinity 直接忽略、保留旧值，不落 0；有限负数才经本方法
+   *  归一成 0。触发点在 `appendUnderFuse`（`maxBytes > 0` 才收缩），不在任何一个写入口。 */
   public setMaxLessonsBytes(bytes: number): void {
     this.opts.maxLessonsBytes = Number.isFinite(bytes) && bytes >= 0 ? bytes : 0;
   }

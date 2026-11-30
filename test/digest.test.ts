@@ -95,12 +95,12 @@ function fakeLlm(
       if (capture !== undefined) {
         capture.system = options.system;
         // 官方 `RequestMessage` 的 content 是 `readonly ContentBlock[]` 判别联合
-        // （installed @deepseek-ai/dsh-llm/lib/types/message.d.ts:128），`text` 只在
+        // （installed @deepseek-ai/dsh-llm/lib/types/message.d.ts），`text` 只在
         // text 块上存在——按官方 kind 收窄再读，不比 `unknown` 更松也不更严。
         const first = options.messages[0]?.content[0];
         capture.prompt = first?.type === "text" ? first.text : undefined;
       }
-      // 流块就此是官方 `StreamChunk`（installed dsh-llm/lib/types/types.d.ts:417-447）：
+      // 流块就此是官方 `StreamChunk`（installed dsh-llm/lib/types/types.d.ts）：
       // text-delta 必带 `index`，finish 必带 `reason`。
       yield { type: CHUNK_TEXT_DELTA, index: 0, text: response };
       yield { type: "finish", reason: { kind: "stop" } };

@@ -20,16 +20,12 @@ import type {
   RemoteResult,
   TypertCodec,
 } from "@deepseek-ai/dsh-typert-protocol";
-import { isRecord } from "@jayyuen66/dsh-plugin-shared/client";
 // 值导入与类型导入合并成一条（inline type specifier）：TS 7.0.2 在本文件把
 // 「同模块的分立 value import + import type」解析成 TS2307（trace 里成功、检查器仍丢绑定，
 // rtk 同款形态无恙，唯本文件触发）；import/consistent-type-specifier-style 要求分立，
 // 两条规则互斥，此处定向豁免 lint 一侧并留档。
-import {
-  isRemoteMounter,
-  type RemoteHost,
-  type RemoteMounter,
-} from "@jayyuen66/dsh-plugin-shared/lib/typert-client";
+import { isRecord, remoteMounterOf, parseOrThrow } from "@jayyuen66/dsh-plugin-shared/client";
+import type { RemoteHost, RemoteMounter } from "@jayyuen66/dsh-plugin-shared/client";
 import { z } from "zod";
 
 import { RULES_BUNDLE_PACKAGE, RULES_REMOTE_NAMESPACE } from "../lib/rules-shape.ts";
@@ -45,9 +41,8 @@ import type {
 } from "../lib/rules-shape.ts";
 
 /** 客户端上下文里本模块用到的那一位：**显式读取**一个可选服务（见文件头为什么不用
- *  inject）。正主在 shared `./lib/typert-client`（含 isRemoteMounter，七份逐字副本收编）。
+ *  inject）。正主在 shared `./client`（含 isRemoteMounter，七份逐字副本收编）。
  *  再导出放在 import 块之后：夹在中间会让后续 import 被判「不在文件顶部」。 */
-export type { RemoteHost } from "@jayyuen66/dsh-plugin-shared/lib/typert-client";
 
 /** 网关给命名空间注册的**服务键**：`remote.<namespace>`。它在 `$mount` 完成之后才存在，
  *  所以只能在挂载后按这个键去读，而不是提前 inject。 */
@@ -58,14 +53,6 @@ const RULES_SERVICE_KEY = `remote.${RULES_REMOTE_NAMESPACE}`;
 const PACKAGE_NAME = RULES_BUNDLE_PACKAGE;
 
 /** strict codec 的统一出口：失败交给 zod 的 `prettifyError`，读到的是一份带字段路径的说明。 */
-function parseOrThrow<Result>(schema: z.ZodType<Result>, value: unknown): Result {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) {
-    throw new TypeError(z.prettifyError(parsed.error));
-  }
-  return parsed.data;
-}
-
 const RULES_PROJECT_MESSAGE = "rules request project must be a string";
 const RULES_SCHEMA = z.object(
   { project: z.string({ error: RULES_PROJECT_MESSAGE }).optional() },
@@ -123,7 +110,7 @@ const RULE_DETAIL_CODEC: TypertCodec<RuleDetailRequest> = {
   typeSymbol: `${PACKAGE_NAME}#rule-detail-request`,
   create: () => ({
     parse(value: unknown): RuleDetailRequest {
-      const request = parseOrThrow(RULE_DETAIL_SCHEMA, value);
+      const request = parseOrThrow(RULE_DETAIL_SCHEMA, value, z.prettifyError);
       return request.cursor === undefined
         ? { id: request.id }
         : { id: request.id, cursor: request.cursor };
@@ -137,7 +124,7 @@ const RULES_CODEC: TypertCodec<RulesRequest> = {
   typeSymbol: `${PACKAGE_NAME}#rules-request`,
   create: () => ({
     parse(value: unknown): RulesRequest {
-      const request = parseOrThrow(RULES_SCHEMA, value);
+      const request = parseOrThrow(RULES_SCHEMA, value, z.prettifyError);
       return request.project === undefined ? {} : { project: request.project };
     },
   }),
@@ -149,7 +136,7 @@ const LESSONS_CODEC: TypertCodec<LessonsRequest> = {
   typeSymbol: `${PACKAGE_NAME}#lessons-request`,
   create: () => ({
     parse(value: unknown): LessonsRequest {
-      const request = parseOrThrow(LESSONS_SCHEMA, value);
+      const request = parseOrThrow(LESSONS_SCHEMA, value, z.prettifyError);
       return {
         ...(request.project === undefined ? {} : { project: request.project }),
         ...(request.limit === undefined ? {} : { limit: request.limit }),
@@ -164,7 +151,7 @@ const RULE_ACTION_CODEC: TypertCodec<RuleActionRequest> = {
   typeSymbol: `${PACKAGE_NAME}#rule-action-request`,
   create: () => ({
     parse(value: unknown): RuleActionRequest {
-      const request = parseOrThrow(RULE_ACTION_SCHEMA, value);
+      const request = parseOrThrow(RULE_ACTION_SCHEMA, value, z.prettifyError);
       return request.statement === undefined
         ? { id: request.id, action: request.action }
         : { id: request.id, action: request.action, statement: request.statement };
@@ -359,8 +346,10 @@ function buildRulesReader(ctx: RemoteHost, remote: RemoteMounter): RulesReader {
  * @returns 读取器；没有远程通道时 `undefined`
  */
 export function createRulesReader(ctx: RemoteHost): RulesReader | undefined {
-  const remote = ctx.get?.("remote");
+  // strict=true 与收编前 `ctx.get("remote")` 的默认语义一致；false 会连尚未激活的
+  // provider 一起放行，读取器就会在网关还没就绪时先挂上。
+  const remote = remoteMounterOf(ctx, true);
   // 单 return（三元的另一支是 `undefined`）：`consistent-return` 不接受"早退 undefined + 晚退函数"
   // 这种混合形状，而这里两种结果本来就是同一件事的两头。
-  return isRemoteMounter(remote) ? buildRulesReader(ctx, remote) : undefined;
+  return remote === undefined ? undefined : buildRulesReader(ctx, remote);
 }

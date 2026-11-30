@@ -1,7 +1,8 @@
-// rules-layout：规则库在**设置文档里的坐标**——命名空间名、`rules` 字段名，以及把解析值
-// 折成规则卡数组的那一步投影。
+// rules-layout：**旧设置面**里 `rules` 字段的坐标与投影（只服务迁移读取、旧 schema
+// 形状兼容与对应测试）。规则库的生产存储已搬到 SQLite（lib/lesson-db.ts）；本文件不再描述
+// 当前生产写路径，读旧 patch 时才会走到这里。
 //
-// 为什么从 lib/rules-namespace.ts 拆出来：坐标与投影是"库存在哪儿、读回来长什么样"，
+// 为什么从 lib/rules-namespace.ts 拆出来：坐标与投影是"旧文档里 `rules` 在哪、读回来长什么样"，
 // 端口实现是"怎么读（describe 取 value/user/revision）、怎么写（update 带 revision 的 CAS）"。
 // 三枚坐标在 rules-namespace.ts 内部全都在用（load 拿它读卡、save 拿它写字段、describe 拿它
 // 挑本条目那一行），export 面却只有测试与假件在取 ⇒ `fallow --production` 判成「只被测试
@@ -13,12 +14,12 @@
 import { normalizeRuleCardRow, unknownArray } from "./lesson-store.ts";
 import type { RuleCard, RuleEvidence } from "./lesson-store.ts";
 import { PLUGIN_NAME } from "./prompt.ts";
-import { fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
-import { truncateCodePoints } from "@jayyuen66/dsh-plugin-shared/lib/text";
+import { fieldOf, isRecord, truncateCodePoints } from "@jayyuen66/dsh-plugin-shared/tool";
 
 /**
- * 规则库存身的设置命名空间 = 本包 profile **条目 id**（`lesson-loop`，见 cordis.patch.yml
- * 的裸 `- id:`）。0.2.1-alpha.2 的注册是隐式的：宿主按条目导出的 `Config` 反推命名空间与可编辑
+ * 旧设置面的命名空间 = 本包 profile **条目 id**（`lesson-loop`，见 cordis.patch.yml
+ * 的裸 `- id:`）。规则库生产存储已搬 SQLite；这里保留它只为旧 `rules` 文档的导入读取。
+ * 当前宿主的注册是隐式的：宿主按条目导出的 `Config` 反推命名空间与可编辑
  * 字段，插件侧不再登记任何段。与 lib/prompt.ts 的 PLUGIN_NAME 同源，防"卡片绑的段 /
  * 端点前缀 / 这里读的段"三处字面量漂移。
  * `satisfies` 把"段名必须是 `lesson-loop` 这个字面量"钉进编译期：`typeof PLUGIN_NAME`
@@ -27,7 +28,7 @@ import { truncateCodePoints } from "@jayyuen66/dsh-plugin-shared/lib/text";
  */
 export const SETTINGS_NAMESPACE = PLUGIN_NAME satisfies "lesson-loop";
 
-/** 规则数组在 `Config` 里的字段名（读写 `describe()` 的 value/user 都以它为键）。 */
+/** 旧 `Config` 里的规则数组字段名（迁移读取 `describe()` 的 value/user 都以它为键）。 */
 export const RULES_FIELD = "rules";
 
 /** 解析后的命名空间值 → 规则卡数组的投影：cards 是逐行归一的结果（非数组一律空库），
@@ -74,7 +75,7 @@ export const MAX_EVIDENCE_DETAIL_CHARS = 400;
 /** 每规则保留的证据条数上限（只留最近这几条）。 */
 export const MAX_EVIDENCE_ENTRIES = 5;
 
-// 按码点截断的实现已收进 shared 的 `@jayyuen66/dsh-plugin-shared/lib/text`：detail 可能含
+// 按码点截断的实现已收进 shared 的 `@jayyuen66/dsh-plugin-shared/tool`：detail 可能含
 // 代理对（emoji 等），按 UTF-16 码元切会把截断点落在代理对中间，写到磁盘成孤立代理项
 // （非法 Unicode，读回即显示为替换符）。
 

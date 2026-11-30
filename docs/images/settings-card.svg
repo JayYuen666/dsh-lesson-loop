@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="720" viewBox="0 0 1180 720" preserveAspectRatio="xMidYMid meet" class="dsh-lsc" role="img" aria-labelledby="dsh-lsc-title" aria-describedby="dsh-lsc-desc" xml:lang="en">
+  <title id="dsh-lsc-title">DSH PLUGIN · Settings card: four groups, thirteen fields</title>
+  <desc id="dsh-lsc-desc">The settings card has four groups: Loop with four toggles, Promotion and decay with six thresholds, Capacity and ledger with two caps, and Evidence with one page size — thirteen fields. Values are re-read on the next event or turn, no restart. enabled is the master switch; reportEnabled only disables report and lessons-digest. Three deployment values live outside the card.</desc>
+  <defs>
+    <linearGradient id="dsh-lsc-bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#13100a"/><stop offset="100%" stop-color="#0e0c09"/></linearGradient>
+    <linearGradient id="dsh-lsc-accent"><stop offset="0%" stop-color="#f7ad31"/><stop offset="100%" stop-color="#a78bfa"/></linearGradient>
+    <linearGradient id="dsh-lsc-top"><stop offset="0%" stop-color="#f7ad31" stop-opacity=".55"/><stop offset="50%" stop-color="#a78bfa" stop-opacity=".55"/><stop offset="100%" stop-color="#f7ad31" stop-opacity=".55"/></linearGradient>
+    <linearGradient id="dsh-lsc-pill"><stop offset="0%" stop-color="#f7ad31" stop-opacity=".16"/><stop offset="100%" stop-color="#a78bfa" stop-opacity=".10"/></linearGradient>
+    <linearGradient id="dsh-lsc-tile" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#f7ad31" stop-opacity=".20"/><stop offset="100%" stop-color="#c07b22" stop-opacity=".24"/></linearGradient>
+    <radialGradient id="dsh-lsc-glow-gold"><stop offset="0%" stop-color="#f7ad31" stop-opacity=".22"/><stop offset="100%" stop-color="#f7ad31" stop-opacity="0"/></radialGradient>
+    <radialGradient id="dsh-lsc-glow-violet"><stop offset="0%" stop-color="#a78bfa" stop-opacity=".14"/><stop offset="100%" stop-color="#a78bfa" stop-opacity="0"/></radialGradient>
+    <pattern id="dsh-lsc-grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M0.5 34V0.5H34" fill="none" stroke="#ffffff" stroke-opacity=".05"/></pattern>
+  </defs>
+  <style>
+    .dsh-lsc{font-family:Inter,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+    .dsh-lsc .lsc-title{font-size:31px;font-weight:700;fill:#f2f5fb}.dsh-lsc .lsc-brand{font-size:13px;font-weight:700;fill:url(#dsh-lsc-accent)}.dsh-lsc .lsc-sub{font-size:15px;fill:#aeb9cc}
+    .dsh-lsc .lsc-section{font-size:16px;font-weight:700;fill:#f2f5fb}.dsh-lsc .lsc-group-title{font-size:14px}.dsh-lsc .lsc-count{font-size:11.5px;fill:#aeb9cc;text-anchor:end}
+    .dsh-lsc .lsc-body{font-size:12.5px;fill:#d6deec}.dsh-lsc .lsc-note{font-size:12px;fill:#aeb9cc}.dsh-lsc .lsc-detail{font-size:11.5px}
+    .dsh-lsc .lsc-label{font-size:11.5px;font-weight:700;fill:#f7ad31}.dsh-lsc .lsc-mono{font-family:ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-size:12px;fill:#f7ad31}
+    .dsh-lsc .lsc-panel{fill:#ffffff;fill-opacity:.045;stroke:#ffffff;stroke-opacity:.10}.dsh-lsc .lsc-card{fill:#ffffff;fill-opacity:.03;stroke:#ffffff;stroke-opacity:.07}
+    .dsh-lsc .lsc-chip{fill:url(#dsh-lsc-pill);stroke:#f7ad31;stroke-opacity:.35}.dsh-lsc .lsc-tile{fill:url(#dsh-lsc-tile);stroke:#f7ad31;stroke-opacity:.30}
+    .dsh-lsc .lsc-icon{fill:none;stroke:#f7ad31;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.dsh-lsc .lsc-divider{fill:none;stroke:#ffffff;stroke-opacity:.10}
+    .dsh-lsc .lsc-violet-box{fill:#a78bfa;fill-opacity:.10;stroke:#a78bfa;stroke-opacity:.36}.dsh-lsc .lsc-violet-text{font-size:12px;fill:#cfbfff}
+  </style>
+  <g aria-hidden="true"><rect width="1180" height="720" fill="url(#dsh-lsc-bg)"/><circle cx="1015" cy="0" r="330" fill="url(#dsh-lsc-glow-gold)"/><circle cx="0" cy="720" r="300" fill="url(#dsh-lsc-glow-violet)"/><rect width="1180" height="720" fill="url(#dsh-lsc-grid)"/><rect width="1180" height="3" fill="url(#dsh-lsc-top)"/></g>
+  <text x="56" y="46" class="lsc-brand">DSH PLUGIN · SETTINGS CARD</text><text x="56" y="85" class="lsc-title">Four groups, thirteen fields</text>
+  <text x="56" y="119" class="lsc-sub">Toggles, thresholds, caps and page size on the card; three deployment values outside it.</text>
+  <rect x="952" y="45" width="104" height="30" rx="15" class="lsc-chip"/><circle cx="976" cy="60" r="3.5" fill="#f7ad31"/><text x="988" y="64.5" font-size="12.5" font-weight="600" fill="#f7ad31">13 fields</text>
+  <rect x="1072" y="34" width="52" height="52" rx="16" class="lsc-tile"/>
+  <g transform="translate(1086 48)" class="lsc-icon" aria-hidden="true"><path d="M4 3v7m0 4v7M12 3v5m0 4v9M20 3v9m0 4v5"/><rect x="1.5" y="10" width="5" height="4" rx="1"/><rect x="9.5" y="8" width="5" height="4" rx="1"/><rect x="17.5" y="12" width="5" height="4" rx="1"/></g>
+  <rect x="56" y="150" width="700" height="482" rx="18" class="lsc-panel"/>
+  <g transform="translate(76 170)"><rect width="660" height="86" rx="12" class="lsc-card"/><text x="16" y="26" class="lsc-section lsc-group-title">Loop</text><text x="644" y="26" class="lsc-count">4 toggles</text>
+    <rect x="16" y="40" width="151" height="30" rx="9" class="lsc-chip"/><text x="28" y="59" class="lsc-mono">enabled</text>
+    <rect x="175" y="40" width="151" height="30" rx="9" class="lsc-chip"/><text x="187" y="59" class="lsc-mono">reportEnabled</text>
+    <rect x="334" y="40" width="151" height="30" rx="9" class="lsc-chip"/><text x="346" y="59" class="lsc-mono">injectEnabled</text>
+    <rect x="493" y="40" width="151" height="30" rx="9" class="lsc-chip"/><text x="505" y="59" class="lsc-mono">sectionEnabled</text>
+  </g>
+  <g transform="translate(76 268)"><rect width="660" height="124" rx="12" class="lsc-card"/><text x="16" y="26" class="lsc-section lsc-group-title">Promotion &amp; decay</text><text x="644" y="26" class="lsc-count">6 thresholds</text>
+    <rect x="16" y="40" width="204" height="30" rx="9" class="lsc-chip"/><text x="28" y="59" class="lsc-mono">promoteThreshold</text>
+    <rect x="228" y="40" width="204" height="30" rx="9" class="lsc-chip"/><text x="240" y="59" class="lsc-mono">demoteThreshold</text>
+    <rect x="440" y="40" width="204" height="30" rx="9" class="lsc-chip"/><text x="452" y="59" class="lsc-mono">demoteMinSamples</text>
+    <rect x="16" y="78" width="204" height="30" rx="9" class="lsc-chip"/><text x="28" y="97" class="lsc-mono">demoteRatio</text>
+    <rect x="228" y="78" width="204" height="30" rx="9" class="lsc-chip"/><text x="240" y="97" class="lsc-mono">reviveThreshold</text>
+    <rect x="440" y="78" width="204" height="30" rx="9" class="lsc-chip"/><text x="452" y="97" class="lsc-mono">decayDays</text>
+  </g>
+  <g transform="translate(76 404)"><rect width="660" height="86" rx="12" class="lsc-card"/><text x="16" y="26" class="lsc-section lsc-group-title">Capacity &amp; ledger</text><text x="644" y="26" class="lsc-count">2 caps</text>
+    <rect x="16" y="40" width="310" height="30" rx="9" class="lsc-chip"/><text x="28" y="59" class="lsc-mono">maxLessonsBytes</text>
+    <rect x="334" y="40" width="310" height="30" rx="9" class="lsc-chip"/><text x="346" y="59" class="lsc-mono">maxStatementChars</text>
+  </g>
+  <g transform="translate(76 502)"><rect width="660" height="86" rx="12" class="lsc-card"/><text x="16" y="26" class="lsc-section lsc-group-title">Evidence</text><text x="644" y="26" class="lsc-count">1 page size</text>
+    <rect x="16" y="40" width="204" height="30" rx="9" class="lsc-chip"/><text x="28" y="59" class="lsc-mono">evidencePageSize</text>
+  </g>
+  <text x="76" y="614" class="lsc-note">Values are re-read on the next event or turn — no host restart needed.</text>
+  <rect x="784" y="150" width="340" height="482" rx="18" class="lsc-panel"/><text x="804" y="184" class="lsc-section">Write semantics</text>
+  <text x="804" y="220" class="lsc-mono">enabled</text>
+  <text x="804" y="242" class="lsc-note">Master switch: off stops exit settlement <tspan x="804" dy="18">and pauses periodic decay.</tspan></text>
+  <text x="804" y="294" class="lsc-mono">reportEnabled</text>
+  <text x="804" y="316" class="lsc-note">Narrower: only disables report() and <tspan x="804" dy="18">/lessons-digest; pass() accounting and</tspan> <tspan x="804" dy="18">exit settlement still follow enabled.</tspan></text>
+  <path d="M804 374.5H1104" class="lsc-divider"/><text x="804" y="400" class="lsc-label">EVERY FIELD</text>
+  <text x="804" y="422" class="lsc-note">carries a one-line hint in the host language; <tspan x="804" dy="18">defaults, ranges and effects match the card.</tspan></text>
+  <text x="804" y="468" class="lsc-note">Toggles apply to future events only; they never <tspan x="804" dy="18">rewrite the state of an existing rule.</tspan></text>
+  <rect x="804" y="508" width="300" height="104" rx="12" class="lsc-violet-box"/>
+  <text x="818" y="533" class="lsc-violet-text"><tspan font-size="12.5" font-weight="600">The rule library is not a settings field.</tspan> <tspan x="818" dy="22">Rules are handled per card in the review</tspan> <tspan x="818" dy="18">board; only human actions change states</tspan> <tspan x="818" dy="18">such as armed or rejected.</tspan></text>
+  <rect x="56" y="648" width="1068" height="56" rx="14" class="lsc-panel"/><rect x="68" y="662" width="3" height="28" rx="1.5" fill="url(#dsh-lsc-accent)"/>
+  <g transform="translate(84 667) scale(.75)" class="lsc-icon" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/></g>
+  <path d="M448.5 661V691" class="lsc-divider"/>
+  <text class="lsc-body"><tspan x="112" y="670" font-weight="600">Off-card deployment values</tspan> <tspan x="112" y="688" class="lsc-detail">(config: block on the registration line, restart required):</tspan> <tspan x="470" y="680">digestTimeoutMs 120000 · decayIntervalMs 86400000 · maxInjectedRules 50 (0 = unlimited)</tspan></text>
+</svg>

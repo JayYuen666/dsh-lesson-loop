@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="720" viewBox="0 0 1180 720" preserveAspectRatio="xMidYMid meet" overflow="hidden" class="dsh-lmr" role="img" aria-labelledby="dsh-lmr-title" aria-describedby="dsh-lmr-desc" xml:lang="zh-CN">
+  <title id="dsh-lmr-title">DSH PLUGIN · 度量与评审：复发率只看真实命中</title>
+  <desc id="dsh-lmr-desc">三个计数器：violation 是场景触发且被违反，suppressed 是场景触发且被遵守，samples 是规则在场且未被违反的暴露数。复发率等于 violation 除以 violation 与 suppressed 之和，samples 永不计入分母。降级须同时满足四道门：suppressed 为正、违反达到降级门槛、真实证据达到最小样本、复发率达到阈值。当 suppressed 为零，且满足挂满 decayDays 或违反已达 demoteThreshold 中任一条件时，标记为不可判定，保持 armed 等人工处置，一次 pass 清除标记。评审台提供 arm、edit、reject、demote、archive、revive 六个动作；delete 只对已归档或被拒的卡开放，彻底删除不可恢复，需二次确认。</desc>
+  <defs>
+    <linearGradient id="dsh-lmr-bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#13100a"/><stop offset="100%" stop-color="#0e0c09"/></linearGradient>
+    <linearGradient id="dsh-lmr-accent"><stop stop-color="#f7ad31"/><stop offset="100%" stop-color="#a78bfa"/></linearGradient>
+    <linearGradient id="dsh-lmr-top"><stop stop-color="#f7ad31" stop-opacity=".55"/><stop offset="50%" stop-color="#a78bfa" stop-opacity=".55"/><stop offset="100%" stop-color="#f7ad31" stop-opacity=".55"/></linearGradient>
+    <linearGradient id="dsh-lmr-pill"><stop stop-color="#f7ad31" stop-opacity=".16"/><stop offset="100%" stop-color="#a78bfa" stop-opacity=".10"/></linearGradient>
+    <linearGradient id="dsh-lmr-tile" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#f7ad31" stop-opacity=".20"/><stop offset="100%" stop-color="#c07b22" stop-opacity=".24"/></linearGradient>
+    <radialGradient id="dsh-lmr-glow-gold"><stop stop-color="#f7ad31" stop-opacity=".22"/><stop offset="100%" stop-color="#f7ad31" stop-opacity="0"/></radialGradient>
+    <radialGradient id="dsh-lmr-glow-violet"><stop stop-color="#a78bfa" stop-opacity=".14"/><stop offset="100%" stop-color="#a78bfa" stop-opacity="0"/></radialGradient>
+    <pattern id="dsh-lmr-grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M0.5 34V0.5H34" fill="none" stroke="#fff" stroke-opacity=".05"/></pattern>
+    <symbol id="dsh-lmr-gauge" viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0M12 18l4-5"/><circle cx="12" cy="18" r="1.5"/></symbol>
+    <symbol id="dsh-lmr-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+  </defs>
+  <style>
+    .dsh-lmr text{font:13px Inter,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif;fill:#d6deec}
+    .dsh-lmr .lmr-brand{font-weight:700;fill:url(#dsh-lmr-accent)}
+    .dsh-lmr .lmr-title,.dsh-lmr .lmr-section{font-weight:700;fill:#f2f5fb}
+    .dsh-lmr .lmr-title{font-size:31px}.dsh-lmr .lmr-section{font-size:16px}.dsh-lmr .lmr-sub{font-size:15px;fill:#aeb9cc}
+    .dsh-lmr .lmr-note,.dsh-lmr .lmr-hint{font-size:12px;font-weight:400;fill:#aeb9cc}
+    .dsh-lmr .lmr-label{font-size:12px;font-weight:700;fill:#f7ad31}.dsh-lmr .lmr-badge{font-weight:600}
+    .dsh-lmr .lmr-mono{font:12px ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;fill:#f7ad31}.dsh-lmr .lmr-formula{font-size:15px}
+    .dsh-lmr .lmr-muted{fill:#aeb9cc}.dsh-lmr .lmr-green{fill:#79e3a1}.dsh-lmr .lmr-violet{fill:#cfbfff}
+    .dsh-lmr .lmr-panel{fill:#fff;fill-opacity:.045;stroke:#fff;stroke-opacity:.10}.dsh-lmr .lmr-card{fill:#fff;fill-opacity:.03;stroke:#fff;stroke-opacity:.07}
+    .dsh-lmr .lmr-chip{fill:url(#dsh-lmr-pill);stroke:#f7ad31;stroke-opacity:.35}.dsh-lmr .lmr-tile{fill:url(#dsh-lmr-tile);stroke:#f7ad31;stroke-opacity:.30}
+    .dsh-lmr .lmr-icon{fill:none;stroke:#f7ad31;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.dsh-lmr .lmr-icon.lmr-green-stroke{stroke:#79e3a1}
+    .dsh-lmr .lmr-violet-box{fill:#a78bfa;fill-opacity:.10;stroke:#a78bfa;stroke-opacity:.36}
+  </style>
+  <g aria-hidden="true">
+    <rect width="1180" height="720" fill="url(#dsh-lmr-bg)"/><circle cx="1015" cy="0" r="330" fill="url(#dsh-lmr-glow-gold)"/><circle cx="0" cy="720" r="300" fill="url(#dsh-lmr-glow-violet)"/>
+    <rect width="1180" height="720" fill="url(#dsh-lmr-grid)"/><rect width="1180" height="3" fill="url(#dsh-lmr-top)"/>
+  </g>
+  <text x="56" y="46" class="lmr-brand">DSH PLUGIN · 度量与评审</text>
+  <text x="56" y="85" class="lmr-title">复发率只看真实命中</text>
+  <text x="56" y="119" class="lmr-sub">三个计数器回答三个问题；机器只标记，不替人升格或归档。</text>
+  <rect x="946" y="45" width="110" height="30" rx="15" class="lmr-chip"/><circle cx="962" cy="60" r="3.5" fill="#79e3a1"/><text x="974" y="64.5" class="lmr-badge lmr-green">3 个计数器</text>
+  <g aria-hidden="true"><rect x="1072" y="34" width="52" height="52" rx="16" class="lmr-tile"/><use href="#dsh-lmr-gauge" x="1086" y="48" width="24" height="24" class="lmr-icon"/></g>
+
+  <rect x="56" y="152" width="680" height="520" rx="18" class="lmr-panel"/>
+  <text x="76" y="184" class="lmr-section">三个计数器<tspan dx="16" class="lmr-hint">各答一个问题</tspan></text>
+  <g transform="translate(76 204)"><rect width="204" height="104" rx="12" class="lmr-card"/><text x="16" y="26" class="lmr-mono">violation</text><text x="16" y="50">场景触发，且规则<tspan x="16" dy="19">被违反。</tspan></text><text x="16" y="90" class="lmr-note">计数：违反次数</text></g>
+  <g transform="translate(294 204)"><rect width="204" height="104" rx="12" class="lmr-card"/><text x="16" y="26" class="lmr-mono lmr-green">suppressed</text><text x="16" y="50">场景触发，且规则<tspan x="16" dy="19">被遵守。</tspan></text><text x="16" y="90" class="lmr-note">由 pass() 写入</text></g>
+  <g transform="translate(512 204)"><rect width="204" height="104" rx="12" class="lmr-card"/><text x="16" y="26" class="lmr-mono lmr-muted">samples</text><text x="16" y="50">规则在场，且未被<tspan x="16" dy="19">违反。</tspan></text><text x="16" y="90" class="lmr-note">暴露数，不进分母</text></g>
+  <rect x="76" y="324" width="640" height="72" rx="12" class="lmr-card"/>
+  <text x="92" y="350" class="lmr-label">复发率</text><text x="92" y="377" class="lmr-mono lmr-formula">violation / (violation + suppressed)</text><text x="700" y="377" text-anchor="end" class="lmr-note">samples 永不进分母</text>
+  <rect x="76" y="412" width="640" height="140" rx="12" class="lmr-card"/><text x="92" y="438" class="lmr-label">降级四道门 · 全部满足</text>
+  <use href="#dsh-lmr-check" x="92" y="455" width="14" height="14" class="lmr-icon lmr-green-stroke" aria-hidden="true"/><text x="114" y="467" class="lmr-mono lmr-green">suppressed &gt; 0</text>
+  <use href="#dsh-lmr-check" x="92" y="483" width="14" height="14" class="lmr-icon" aria-hidden="true"/><text x="114" y="495" class="lmr-mono">violation ≥ demoteThreshold</text>
+  <use href="#dsh-lmr-check" x="356" y="455" width="14" height="14" class="lmr-icon" aria-hidden="true"/><text x="378" y="467" class="lmr-mono">violation + suppressed ≥ demoteMinSamples</text>
+  <use href="#dsh-lmr-check" x="356" y="483" width="14" height="14" class="lmr-icon" aria-hidden="true"/><text x="378" y="495" class="lmr-mono">ratio ≥ demoteRatio</text>
+  <text x="92" y="532" class="lmr-note">全部满足 → 自动降级待人审；真实证据不足时永不降级。</text>
+  <rect x="76" y="568" width="640" height="84" rx="12" class="lmr-card"/><text x="92" y="592" class="lmr-label lmr-violet">不可判定</text>
+  <text x="92" y="614" class="lmr-note">suppressed = 0，且挂满 decayDays 或违反已达 demoteThreshold。<tspan x="92" dy="21">保持 armed，等人工处置；一次 pass 即清除标记。</tspan></text>
+
+  <rect x="760" y="152" width="364" height="520" rx="18" class="lmr-panel"/>
+  <text x="780" y="184" class="lmr-section">规则评审台</text>
+  <text x="780" y="214">每条规则一张独立卡；armed 卡实时<tspan x="780" dy="20">显示复发 / 遵守 / 暴露三个计数。</tspan></text>
+  <text x="780" y="266" class="lmr-label">六个动作</text>
+  <g class="lmr-chip"><rect x="780" y="280" width="100" height="32" rx="8"/><rect x="892" y="280" width="100" height="32" rx="8"/><rect x="1004" y="280" width="100" height="32" rx="8"/>
+    <rect x="780" y="320" width="100" height="32" rx="8"/><rect x="892" y="320" width="100" height="32" rx="8"/><rect x="1004" y="320" width="100" height="32" rx="8"/></g>
+  <g text-anchor="middle"><text x="830" y="301" class="lmr-mono">arm</text><text x="942" y="301" class="lmr-mono">edit</text><text x="1054" y="301" class="lmr-mono">reject</text>
+    <text x="830" y="341" class="lmr-mono">demote</text><text x="942" y="341" class="lmr-mono">archive</text><text x="1054" y="341" class="lmr-mono">revive</text></g>
+  <rect x="780" y="372" width="324" height="88" rx="12" class="lmr-violet-box"/><text x="796" y="396" class="lmr-mono lmr-violet">delete</text>
+  <text x="796" y="419" class="lmr-note lmr-violet">只对 archived / rejected 的卡开放；<tspan x="796" dy="20">彻底删除，不可恢复，需第二次点击确认。</tspan></text>
+  <text x="780" y="485" class="lmr-label">机器永不升格</text>
+  <text x="780" y="509">阈值只把候选标成 ready；<tspan x="780" dy="19">armed 只来自人工 arm。</tspan><tspan x="780" dy="19">被拒规则再报满 reviveThreshold</tspan><tspan x="780" dy="19">只回到 candidate，重新生效仍要人工确认。</tspan></text>
+  <path d="M780 588H1104" fill="none" stroke="#fff" stroke-opacity=".10"/>
+  <text x="780" y="614" class="lmr-note">降级、归档、复活都不会自动替人做决定；<tspan x="780" dy="21">规则是否生效永远握在人手里。</tspan></text>
+</svg>

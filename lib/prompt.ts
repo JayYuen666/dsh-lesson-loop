@@ -34,7 +34,7 @@ export const PLUGIN_NAME = "lesson-loop";
  * 各写一遍同值常量（同一生产者两份身份声明），改一处漏一处就会让"注入时写的 kind"
  * 与"读回时比的 kind"分家。
  *
- * 0.2.1-alpha.2 的 V4 准入拒收退役包装 `{ kind: 'plugin', plugin }`（session-format-v3-to-v4
+ * 当前宿主的 V4 准入拒收退役包装 `{ kind: 'plugin', plugin }`（session-format-v3-to-v4
  * 的 message-sources.ts 对每个声明的持久消息位抛 "format v4 message requires a
  * producer-owned source kind"；agent.inject 经 inbox 落 `agent/inbox/spliced`，正是
  * 被拒的持久位），而迁移表给未知插件名统一加 `plugin:` 前缀（sources.ts
@@ -53,10 +53,10 @@ interface LessonMessageSource {
 /**
  * 把本插件的 producer kind 声明进官方 `MessageSourceMap`。
  * 官方那张表是 **merge-extensible** 的：`MessageSource = MessageSourceMap[keyof MessageSourceMap]`
- * （installed @deepseek-ai/dsh-llm/lib/types/message.d.ts:96-111 与 :122），注释原话
+ * （installed @deepseek-ai/dsh-llm/lib/types/message.d.ts），注释原话
  * "each producer declares its own `kind` in its own module; there is no shared catch-all
  * `plugin` kind"，宿主自带插件就是这么写的（installed
- * @deepseek-ai/dsh-agent-instructions/lib/types/state.d.ts:25-29 把 `'agent-instructions'`
+ * @deepseek-ai/dsh-agent-instructions/lib/types/state.d.ts 把 `'agent-instructions'`
  * merge 进同一张表）。本包不声明，官方 `Agent["inject"](message: UserMessage)` 的载荷类型
  * 就收不下本包的注入（实测 TS2322：`Type '"plugin:lesson-loop"' is not assignable to type
  * '"model" | "model-selection" | "system-prompt" | "tool" | "user"'`），而照抄一份

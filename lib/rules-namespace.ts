@@ -29,7 +29,12 @@
 import Schema from "@deepseek-ai/schemastery";
 // 规则库读写口绑官方声明（type-only：运行时服务由 ctx 注入，值导入会破坏 host.js 自包含）。
 import type { SettingsForms } from "@deepseek-ai/dsh-settings";
-import { errorText, isSettingsConflict } from "@jayyuen66/dsh-plugin-shared/lib/errors";
+import {
+  errorText,
+  isSettingsConflict,
+  fieldOf,
+  isRecord,
+} from "@jayyuen66/dsh-plugin-shared/tool";
 import type { RuleCard, RulesRead, RulesRepository, RulesWriteOutcome } from "./lesson-store.ts";
 // 段名与 `rules` 字段名（以及"解析值 → 卡数组"那一步投影）在 lib/rules-layout.ts：本文件是
 // 端口实现，坐标是另一端，两边各改各的就会长成"卡片绑的段 ≠ 这里读的段"。
@@ -40,7 +45,6 @@ import {
   capEvidence,
   cardsOfValue,
 } from "./rules-layout.ts";
-import { fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
 
 /**
  * 单字段声明：类型判定**不在这里**发生。
@@ -81,16 +85,16 @@ const RuleCardSchema = Schema.object({
  * 规则库字段：本条目 `Config` 里的一个 volatile 数组（空库 = `[]`）。
  *
  * 三段各有理由，改之前逐段读：
- *   - `.volatile()`：0.2.1-alpha.2 只有标了 volatile 的字段会被宿主投影成设置表单并允许写入
- *     （packages/settings/settings/src/schema.ts:37-47 + index.ts:308-309/386）。规则库
+ *   - `.volatile()`：当前宿主只有标了 volatile 的字段会被宿主投影成设置表单并允许写入
+ *     （packages/settings/settings/src/schema.ts 与 index.ts）。规则库
  *     要活读写，这一层不能省；也因此**没有**"注册被打回"这条路了——条目 Config 的校验
- *     发生在 cordis 装载期（vendor/cordis/src/fiber.ts:50-61 resolveConfig 抛
- *     ValidationError → :645-668 整个条目不执行），插件侧无处 catch。
+ *     发生在 cordis 装载期（vendor/cordis/src/fiber.ts 的 resolveConfig 抛
+ *     ValidationError → 整个条目不执行），插件侧无处 catch。
  *   - `.loose()`：正是为了接住上一条。用户把 `rules` 手改成非数组（`rules: 乱码`）时，
  *     数组类型判定会抛——**同段**的开关连同整条总线会跟着这个条目一起不加载。`.loose()`
- *     让子树判定失败退到该字段的默认值（vendor/schemastery/src/index.ts:551），条目照常
+ *     让子树判定失败退到该字段的默认值（vendor/schemastery/src/index.ts），条目照常
  *     装载，坏值只影响规则库自己。"读不懂"另有判定，见 load()。
- *   - `.default([])`：0.2.1-alpha.2 没有 base 层，原 RULES_BASE 的 `{ rules: [] }` 就落在这里。
+ *   - `.default([])`：当前宿主没有 base 层，原 RULES_BASE 的 `{ rules: [] }` 就落在这里。
  *     数组是**整片覆盖**（mergeLayers 不数组合并），所以默认值必须是完整值——空库的完整
  *     值就是 `[]`。schemastery 给 array 预置的 meta.default 本来就是 `[]`，显式写出是为了
  *     让"底座 → 默认"这条映射在 schema 上看得见。
@@ -102,11 +106,11 @@ export const RulesFieldSchema = Schema.array(Schema.union([RuleCardSchema, cardF
 
 /**
  * 规则库读写口 = 官方 `SettingsForms`（installed @deepseek-ai/dsh-settings/lib/types/
- * index.d.ts:62，cordis `Service` 子类 + private 字段 → 名义比较）的两位成员投影：
- * - `update` **整体**取官方成员（:102 `update(ns: string, patch: object, expectedRevision?:
+ * index.d.ts，cordis `Service` 子类 + private 字段 → 名义比较）的两位成员投影：
+ * - `update` **整体**取官方成员（`update(ns: string, patch: object, expectedRevision?:
  *   number): Promise<void>`），签名一个字都不重述。`ns` 官方就是裸 `string`（品牌
- *   `SettingsNamespace` 只出现在 :43 的冲突错误与 types.d.ts:73 的事件载荷上），故本包不为它打 `brand` 标记。
- * - `describe` 只把**入参**绑官方（:96 那个可选的 `SettingsDescribeOptions`，:21-23），
+ *   `SettingsNamespace` 只出现在冲突错误与 types.d.ts 的事件载荷上），故本包不为它打 `brand` 标记。
+ * - `describe` 只把**入参**绑官方（那个可选的 `SettingsDescribeOptions`），
  *   返回域留 `readonly unknown[]`。这不是偷懒：本包对这一行的全部工作就是判"读不读得懂"
  *   （`value`/`user`/`revision` 三位任一不合形状都退成 unusable，绝不拿空库去背书写回），
  *   而 test/lesson-store.test.ts 钉的正是**契约外交付**——
@@ -138,7 +142,7 @@ function isUsableRevision(value: unknown): value is number {
 /**
  * user 层里的 `rules` 键是不是"人改坏的形状"（存在、但不是数组）。
  *
- * 这就是 0.2.1-alpha.2 版的"注册被存量坏数据打回"判定：`.loose()` 让 cordis 把坏值解析成 `[]`，
+ * 这就是当前宿主的"注册被存量坏数据打回"判定：`.loose()` 让 cordis 把坏值解析成 `[]`，
  * 于是 value 层看着完全合法——只盯 value 就会把"我读不懂"当成"别人确实没写过"，下一次
  * 提交顺手把整段（连人还没修好的那部分一起）覆掉。`describe().user` 是文档原文那一层
  * （宿主用 projectForm(form, override) 投出来，只丢 undefined、不做类型修正），坏值在

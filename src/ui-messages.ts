@@ -13,8 +13,8 @@
 // 与端点回传的 error 串都是数据（规则库——`lesson-loop` 命名空间里那枚 `.volatile()` 的
 // `rules` 字段——里的用户数据、host 侧回执），
 // 卡片照原样显示，绝不查表、也绝不因界面语言改写。
-import type { TranslateNS as OfficialTranslateNS } from "@deepseek-ai/dsh-client-ui-slots";
-import type { MessagesCatalog } from "@jayyuen66/dsh-plugin-shared/lib/locale";
+import type { TranslateNS as OfficialTranslateNS } from "@deepseek-ai/dsh-client-ui-slots/client";
+import type { MessagesCatalog } from "@jayyuen66/dsh-plugin-shared/client";
 
 /** 本包设置卡产出的全部界面文案。 */
 export interface UiMessages {
@@ -148,10 +148,10 @@ export interface UiMessages {
 
 /**
  * 本包的文案命名空间 merge 进官方的 `LocaleNamespaceMap`（installed
- * `dsh-client-ui-slots/lib/types/index.d.ts:23-30`「Dictionary owners extend via declaration
+ * `dsh-client-ui-slots/lib/types/client/index.d.ts`「Dictionary owners extend via declaration
  * merging (exactly like SlotMap)」）。这不是可选的美化：不 merge 时 `ctx.locale.bind(NS)`
  * 只能落到官方那条**未类型化**重载（installed
- * `dsh-client-locale/lib/types/client/index.d.ts:226`），返回 `Translate<string>`，而卡片
+ * `dsh-client-locale/lib/types/client/index.d.ts`），返回 `Translate<string>`，而卡片
  * 要的是键集收窄的 `t`，于是本地只好自己声明一个官方给不出的函数形状。
  * 把键收窄的 `t` 投影回官方宿主服务 `LocaleRuntime['bind']`（那条未类型化重载跟着进目标
  * 类型）时，本包程序里实测到的红字：
@@ -161,7 +161,7 @@ export interface UiMessages {
  *     … Type 'string' is not assignable to type 'LocaleKeysOf<"lesson-loop">'.
  * 即：**没有任何单一实现能同时满足官方那两条重载**，所以 ClientCtx.locale 只能投影
  * 类型化那一条。merge 之后键集由官方 `TranslateNS<NS>` 表达，`t("拼错的键")` 在编译期红，
- * register 也走官方类型化那条（同文件 :199，字典参数 `Record<BuiltInLocaleId,
+ * register 也走官方类型化那条（同文件的类型化重载，字典参数 `Record<BuiltInLocaleId,
  * LocaleDictOf<N>>`）。
  * ⚠ 表键必须是字面量（interface 键位不接受计算属性），故下面的等式常量把它与
  * client-entry.ts 的 `NS` 钉在编译期：两边哪天分叉，那一位就红。
@@ -171,7 +171,7 @@ export interface UiMessages {
  * 隐式索引签名，实测 `Index signature for type 'string' is missing in type 'UiMessages'`
  * 只在往扁平那条上塞时出现）。于是「少一门语言」「多一个键」都在编译期红。
  */
-declare module "@deepseek-ai/dsh-client-ui-slots" {
+declare module "@deepseek-ai/dsh-client-ui-slots/client" {
   interface LocaleNamespaceMap {
     /** 本包规则评审卡的全部界面文案键（= client-entry.ts 的 `NS`）。 */
     "lesson-loop": keyof UiMessages;
@@ -191,8 +191,8 @@ export type LocaleNs = typeof LOCALE_NS_KEY;
 
 /**
  * 卡片取文案的函数形状：官方 `TranslateNS<N>`（installed `dsh-client-ui-slots/lib/types/
- * index.d.ts:67` `= Translate<LocaleKeysOf<N>>`，而 `Translate<K> = (key: K, params?) =>
- * string`，同文件 :45）——键集就是上面 merge 的 `keyof UiMessages`（外加官方 `common`
+ * client/index.d.ts` `= Translate<LocaleKeysOf<N>>`，而 `Translate<K> = (key: K, params?) =>
+ * string`，同文件）——键集就是上面 merge 的 `keyof UiMessages`（外加官方 `common`
  * 命名空间的共享词表：`LocaleKeysOf` 的查找链在本包 miss 之后会 consult 它），函数类型完全
  * 归官方，本地不再声明。
  */

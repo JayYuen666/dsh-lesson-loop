@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1180" height="720" viewBox="0 0 1180 720" preserveAspectRatio="xMidYMid meet" overflow="hidden" class="dsh-lis" role="img" aria-labelledby="dsh-lis-title" aria-describedby="dsh-lis-desc" xml:lang="zh">
+  <title id="dsh-lis-title">DSH PLUGIN · 集成面：一条总线，五个方法</title>
+  <desc id="dsh-lis-desc">上报方 danger-guard、quality-gate、session-rescue 经可选的 lessonLoop 服务上报，没装本包只是丢掉上报。宿主 settings 是唯一硬依赖，timer、commands、systemPrompt、llm 可选，shared 客户端行必须保持开启。规则、教训流水与会话台账存在一个 SQLite 库；设置卡经宿主 /api 网关访问 Typert Remote 命名空间 lessonLoopRules 的五个方法，没有模型工具，也没有自有 HTTP 路由。</desc>
+  <defs>
+    <linearGradient id="dsh-lis-bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#13100a"/><stop offset="100%" stop-color="#0e0c09"/></linearGradient>
+    <linearGradient id="dsh-lis-accent"><stop offset="0%" stop-color="#f7ad31"/><stop offset="100%" stop-color="#a78bfa"/></linearGradient>
+    <linearGradient id="dsh-lis-top"><stop offset="0%" stop-color="#f7ad31" stop-opacity=".55"/><stop offset="50%" stop-color="#a78bfa" stop-opacity=".55"/><stop offset="100%" stop-color="#f7ad31" stop-opacity=".55"/></linearGradient>
+    <linearGradient id="dsh-lis-pill"><stop offset="0%" stop-color="#f7ad31" stop-opacity=".16"/><stop offset="100%" stop-color="#a78bfa" stop-opacity=".10"/></linearGradient>
+    <linearGradient id="dsh-lis-tile" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#f7ad31" stop-opacity=".20"/><stop offset="100%" stop-color="#c07b22" stop-opacity=".24"/></linearGradient>
+    <radialGradient id="dsh-lis-glow-gold"><stop offset="0%" stop-color="#f7ad31" stop-opacity=".22"/><stop offset="100%" stop-color="#f7ad31" stop-opacity="0"/></radialGradient>
+    <radialGradient id="dsh-lis-glow-violet"><stop offset="0%" stop-color="#a78bfa" stop-opacity=".14"/><stop offset="100%" stop-color="#a78bfa" stop-opacity="0"/></radialGradient>
+    <pattern id="dsh-lis-grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M0.5 34V0.5H34" fill="none" stroke="#ffffff" stroke-opacity=".05"/></pattern>
+    <symbol id="dsh-lis-plug" viewBox="0 0 24 24"><path d="M9 3v4M15 3v4M7 7h10v5a5 5 0 0 1-10 0zM12 17v4"/></symbol>
+    <symbol id="dsh-lis-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+    <symbol id="dsh-lis-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/></symbol>
+    <symbol id="dsh-lis-api" viewBox="0 0 24 24"><path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/><circle cx="12" cy="12" r="1.6"/></symbol>
+  </defs>
+  <style type="text/css">
+    .dsh-lis text{font-family:Inter,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Noto Sans SC',sans-serif}
+    .dsh-lis .lis-title{font-size:31px;font-weight:700;fill:#f2f5fb} .dsh-lis .lis-brand{font-size:13px;font-weight:700;fill:url(#dsh-lis-accent)} .dsh-lis .lis-sub{font-size:15px;fill:#aeb9cc}
+    .dsh-lis .lis-section{font-size:16px;font-weight:700;fill:#f2f5fb} .dsh-lis .lis-label{font-size:12px;font-weight:700;fill:#f7ad31}
+    .dsh-lis .lis-body{font-size:13px;fill:#d6deec} .dsh-lis .lis-note{font-size:12px;fill:#aeb9cc} .dsh-lis .lis-note.lis-violet{fill:#cfbfff}
+    .dsh-lis .lis-mono{font-family:ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-size:12px;fill:#f7ad31} .dsh-lis .lis-mono.lis-path{font-size:11px}
+    .dsh-lis .lis-panel{fill:#ffffff;fill-opacity:.045;stroke:#ffffff;stroke-opacity:.10} .dsh-lis .lis-card{fill:#ffffff;fill-opacity:.03;stroke:#ffffff;stroke-opacity:.07} .dsh-lis .lis-divider{fill:none;stroke:#ffffff;stroke-opacity:.10}
+    .dsh-lis .lis-chip{fill:url(#dsh-lis-pill);stroke:#f7ad31;stroke-opacity:.35} .dsh-lis .lis-tile{fill:url(#dsh-lis-tile);stroke:#f7ad31;stroke-opacity:.30} .dsh-lis .lis-violet-box{fill:#a78bfa;fill-opacity:.10;stroke:#a78bfa;stroke-opacity:.36}
+    .dsh-lis .lis-icon{fill:none;stroke:#f7ad31;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  </style>
+  <rect width="1180" height="720" fill="url(#dsh-lis-bg)"/><circle cx="1015" cy="0" r="330" fill="url(#dsh-lis-glow-gold)"/><circle cx="0" cy="720" r="300" fill="url(#dsh-lis-glow-violet)"/>
+  <rect width="1180" height="720" fill="url(#dsh-lis-grid)"/><rect width="1180" height="3" fill="url(#dsh-lis-top)"/>
+  <text x="56" y="46" class="lis-brand">DSH PLUGIN · 集成面</text><text x="56" y="86" class="lis-title">一条总线，五个方法</text><text x="56" y="119" class="lis-sub">上报方、宿主服务、shared 供应与存储各就各位。</text>
+  <rect x="946" y="59" width="110" height="30" rx="15" class="lis-chip"/><circle cx="962" cy="74" r="3.5" fill="#f7ad31"/><text x="974" y="78.5" font-size="12.5" font-weight="600" fill="#f7ad31">0 模型工具</text>
+  <rect x="1072" y="48" width="52" height="52" rx="16" class="lis-tile"/><use href="#dsh-lis-api" xlink:href="#dsh-lis-api" x="1086" y="62" width="24" height="24" class="lis-icon"/>
+  <g transform="translate(56 152)">
+    <rect width="320" height="446" rx="18" class="lis-panel"/>
+    <use href="#dsh-lis-plug" xlink:href="#dsh-lis-plug" x="20" y="20" width="20" height="20" class="lis-icon"/><text x="48" y="36" class="lis-section">谁向它上报</text>
+    <rect x="20" y="60" width="280" height="34" rx="9" class="lis-chip"/><text x="34" y="81" class="lis-mono">danger-guard</text>
+    <rect x="20" y="104" width="280" height="34" rx="9" class="lis-chip"/><text x="34" y="125" class="lis-mono">quality-gate</text>
+    <rect x="20" y="148" width="280" height="34" rx="9" class="lis-chip"/><text x="34" y="169" class="lis-mono">session-rescue</text>
+    <text x="20" y="214" class="lis-label">可选服务</text><text x="20" y="238" class="lis-body">经可选的 <tspan class="lis-mono">lessonLoop</tspan> 服务上报。</text>
+    <text x="20" y="262" class="lis-note">host 半提供它，client 半渲染设置卡。</text><path d="M20 286.5H300" class="lis-divider"/>
+    <text x="20" y="312" class="lis-label">没装本包</text><text x="20" y="334" class="lis-body">上报被丢弃；上报方本身照常工作，<tspan x="20" dy="20">不会因为缺这一环而失败。</tspan></text>
+    <rect x="20" y="372" width="280" height="54" rx="10" class="lis-violet-box"/><text x="34" y="393" class="lis-note lis-violet">一条总线，零耦合：兄弟插件不需要<tspan x="34" dy="20">知道规则库与设置卡的形状。</tspan></text>
+  </g>
+  <g transform="translate(396 152)">
+    <rect width="408" height="446" rx="18" class="lis-panel"/>
+    <use href="#dsh-lis-server" xlink:href="#dsh-lis-server" x="20" y="20" width="20" height="20" class="lis-icon"/><text x="48" y="36" class="lis-section">它依赖宿主什么</text>
+    <text x="20" y="64" class="lis-label">硬依赖</text><rect x="20" y="76" width="368" height="34" rx="9" class="lis-chip"/><text x="34" y="97" class="lis-note"><tspan class="lis-mono">settings</tspan><tspan dx="12">唯一插件级必需服务</tspan></text>
+    <text x="20" y="134" class="lis-label">可选</text><rect x="20" y="146" width="368" height="34" rx="9" class="lis-card"/>
+    <text x="34" y="167" class="lis-mono">timer</text><text x="116" y="167" class="lis-mono">commands</text><text x="220" y="167" class="lis-mono">systemPrompt</text><text x="374" y="167" text-anchor="end" class="lis-mono">llm</text>
+    <text x="20" y="199" class="lis-note">缺一项只让对应能力消失，插件照常装载。</text><text x="20" y="226" class="lis-label">shared 供应</text>
+    <text x="20" y="250" class="lis-body">客户端行固定 id <tspan class="lis-mono">dsh-plugin-shared</tspan><tspan x="20" dy="20">必须保持开启；停用后设置卡失去供应。</tspan></text><path d="M20 286.5H388" class="lis-divider"/>
+    <text x="20" y="312" class="lis-label">存储</text><text x="20" y="334" class="lis-body">规则、教训流水与会话台账同住一个<tspan x="20" dy="20">SQLite 库（WAL）：</tspan></text>
+    <rect x="20" y="372" width="368" height="54" rx="8" class="lis-card"/><text x="34" y="403" class="lis-mono lis-path">$DSH_HOME/data/lesson-loop/lesson-loop.db</text>
+  </g>
+  <g transform="translate(824 152)">
+    <rect width="300" height="446" rx="18" class="lis-panel"/>
+    <use href="#dsh-lis-api" xlink:href="#dsh-lis-api" x="20" y="20" width="20" height="20" class="lis-icon"/><text x="48" y="36" class="lis-section">卡片怎么读数据</text>
+    <text x="20" y="64" class="lis-label">命名空间</text><rect x="20" y="76" width="260" height="34" rx="9" class="lis-chip"/><text x="34" y="97" class="lis-mono">lessonLoopRules</text>
+    <text x="20" y="134" class="lis-label">五个方法</text><rect x="20" y="146" width="260" height="84" rx="10" class="lis-card"/>
+    <text x="34" y="168" class="lis-mono">stats</text><text x="164" y="168" class="lis-mono">rules</text><text x="34" y="193" class="lis-mono">lessons</text><text x="164" y="193" class="lis-mono">ruleAction</text><text x="34" y="218" class="lis-mono">ruleDetail</text>
+    <text x="20" y="250" class="lis-note">经宿主 /api 网关；<tspan x="20" dy="20">认证、Origin 与 body 上限都由宿主承担。</tspan></text><path d="M20 286.5H280" class="lis-divider"/>
+    <text x="20" y="324" class="lis-body">没有模型工具，<tspan x="20" dy="22">也没有自有 HTTP 路由。</tspan></text>
+    <rect x="20" y="372" width="260" height="54" rx="8" class="lis-card"/><text x="34" y="403" class="lis-note">设置卡之外没有第二个入口。</text>
+  </g>
+  <g transform="translate(56 618)">
+    <rect width="1068" height="72" rx="14" class="lis-panel"/><rect x="12" y="13" width="3" height="46" rx="1.5" fill="url(#dsh-lis-accent)"/>
+    <use href="#dsh-lis-db" xlink:href="#dsh-lis-db" x="28" y="14" width="18" height="18" class="lis-icon"/><text x="54" y="28" class="lis-label">蒸馏边界</text>
+    <text x="54" y="50" class="lis-body">/lessons-digest 经宿主 llm 发送本会话人工负反馈与项目近期教训；模型在远端时，这些内容离开本机。</text>
+  </g>
+</svg>

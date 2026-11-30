@@ -24,11 +24,11 @@ import { randomUUID } from "node:crypto";
 // 这种无绑定形式，故用具名 type-only 导入把三份增强一起带进本模块的 program。
 import type { Session, SessionEvent, SessionHeader } from "@deepseek-ai/dsh-session";
 // 三个宿主服务的类型都绑官方声明（全部 type-only：运行时服务由 ctx 注入）：
-// - `LlmRuntime`：`Context.llm` 的类型（installed @deepseek-ai/dsh-llm/lib/types/index.d.ts:29-31）
+// - `LlmRuntime`：`Context.llm` 的类型（installed @deepseek-ai/dsh-llm/lib/types/index.d.ts）
 // - `AgentDefaultModelConfig`：`Context.agentDefaultModel` 的类型（installed
-//   @deepseek-ai/dsh-agent-default-model/lib/types/index.d.ts:6-8, :24）
-// - `Session` / `SessionHeader`：installed @deepseek-ai/dsh-session/lib/types/index.d.ts:135 起
-//   （`header` :150、`id` :154）与 lib/types/types.d.ts:58-95
+//   @deepseek-ai/dsh-agent-default-model/lib/types/index.d.ts）
+// - `Session` / `SessionHeader`：installed @deepseek-ai/dsh-session/lib/types/index.d.ts
+//   （`header`、`id`）与 lib/types/types.d.ts
 import type { AgentDefaultModelConfig } from "@deepseek-ai/dsh-agent-default-model";
 // 注入消息的 id 位是官方的 `MessageId`（带 `brand` 标记的幻影类型），唯一合法构造口是官方
 // `brandString`（恒等函数；规则：dsh-brand 在 peerDependencies，产物里按包名引用它，不再内联）。
@@ -43,8 +43,7 @@ import type {
   StreamChunk,
   UserMessage,
 } from "@deepseek-ai/dsh-llm";
-import { errorText } from "@jayyuen66/dsh-plugin-shared/lib/errors";
-import { isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
+import { errorText, arrayOf, isRecord } from "@jayyuen66/dsh-plugin-shared/tool";
 import { deriveProject } from "./lesson-store.ts";
 import type { LessonStore } from "./lesson-store.ts";
 import { fenceUntrusted, LESSON_SOURCE_KIND } from "./prompt.ts";
@@ -63,15 +62,15 @@ export type { SessionEvent } from "@deepseek-ai/dsh-session";
 
 /**
  * 会话的归因读取 = **官方 `Session` 的键名投影**（installed
- * @deepseek-ai/dsh-session/lib/types/index.d.ts：`get id(): SessionId` :154、
- * `readonly header: SessionHeader` :150）。
- * 值域两处都收窄：整枚 `Session` 是带 private 字段的类（:135-139 → 名义比较），本包与
+ * @deepseek-ai/dsh-session/lib/types/index.d.ts：`get id(): SessionId`、
+ * `readonly header: SessionHeader`）。
+ * 值域两处都收窄：整枚 `Session` 是带 private 字段的类（→ 名义比较），本包与
  * 测试的替身永远满足不了；`header` 只读 `cwd`（官方即 `readonly cwd?: string`，
- * lib/types/types.d.ts:69），因为 `deriveProject` 只要根目录。可缺失是本包对**跨进程
+ * lib/types/types.d.ts），因为 `deriveProject` 只要根目录。可缺失是本包对**跨进程
  * 边界**的规则（命令 handler 递来的 agent.session 是否具备某位只能运行时判，
  * 见 host.ts 的 `isSessionLike`），不是替宿主重定必选性。
  * ⚠ 这里**不再有** `snapshotEvents`：官方把同步事件读取接口标成 `@deprecated`（"new calls are
- * prohibited"，:186-187），本包的读法已改到 `ctx.sessionQuery.observeSession()` 上（事件由
+ * prohibited"），本包的读法已改到 `ctx.sessionQuery.observeSession()` 上（事件由
  * 调用方取好后经 {@link DigestRunOptions.events} 注入，见 host.ts 的 registerDigestCommand）。
  */
 export interface SessionLike {
@@ -81,10 +80,10 @@ export interface SessionLike {
 
 /**
  * 蒸馏请求帧的形状 = 官方 `GenerateOptions.messages` 受理的那一档。
- * installed @deepseek-ai/dsh-llm/lib/types/types.d.ts:492
+ * installed @deepseek-ai/dsh-llm/lib/types/types.d.ts
  * `RequestMessage = Message | RequestUserInput`——**两档都受理**：本包的帧带稳定 `id` 与
  * producer 归属（`source.form` 声明"这段上下文是要读的指令"，见 lib/prompt.ts），故走完整的
- * 官方 `UserMessage`（`id` 是带 `brand` 标记的 `MessageId`，installed lib/types/brand.d.ts:14，构造口只有
+ * 官方 `UserMessage`（`id` 是带 `brand` 标记的 `MessageId`，installed lib/types/brand.d.ts，构造口只有
  * 官方 `brandString`；`source.kind` 由 lib/prompt.ts 那条 producer 声明 merge 进
  * `MessageSourceMap`）。dir-prep-organize 的整理帧走的是另一档（`RequestUserInput`，
  * 官方在那里把 `id`/`source` 记成 `?: never`），因为它从不声明归属——两包形状不同是**语义
@@ -96,7 +95,7 @@ type DigestRequestMessage = UserMessage;
 
 /**
  * `ctx.llm` 的本包类型 = 官方 `LlmRuntime` 的 `stream` 方法子集投影，签名一个字都不重述
- * （installed @deepseek-ai/dsh-llm/lib/types/index.d.ts:29-31 交出 `Context.llm`）。
+ * （installed @deepseek-ai/dsh-llm/lib/types/index.d.ts 交出 `Context.llm`）。
  * 旧版把入参整块自己抄了一遍（provider/model/messages/system/signal 逐个自己判可选性），把返回
  * 也自己抄成 `{ type?: string; text?: unknown; reason?: {...} }`——于是流块换名
  * （`text-delta`/`finish` 是官方判别联合的 kind）、或 `reason.failure` 换形状，本包都静默
@@ -105,7 +104,7 @@ type DigestRequestMessage = UserMessage;
  */
 export type LlmService = Pick<LlmRuntime, "stream">;
 
-/** `ctx.agentDefaultModel` 的本包类型：只 `currentSelection()`（installed 同文件 :41）。 */
+/** `ctx.agentDefaultModel` 的本包类型：只 `currentSelection()`（installed 同文件）。 */
 export type AgentDefaultModel = Pick<AgentDefaultModelConfig, "currentSelection">;
 
 /** 默认模型选择 = 官方 `ModelSelection` 的三位形状，但**可选性按交付类型放宽**：`currentSelection()`
@@ -127,15 +126,10 @@ export interface ModelSelection {
 // 本插件的消息身份（PLUGIN_NAME / LESSON_SOURCE_KIND）只在 lib/prompt.ts 定义一份：
 // 蒸馏请求帧与 host 的 armed 规则摘要注入是同一个生产者，不得有两个身份
 // （蒸馏请求本身是 request-only 输入、不落持久消息位，但读回历史行时比的就是这个串）。
-// 见 lib/prompt.ts 的注释：0.2.1-alpha.2 的 V4 准入（session-format-v3-to-v4/src/
+// 见 lib/prompt.ts 的注释：当前宿主的 V4 准入（session-format-v3-to-v4/src/
 // message-sources.ts）在**每个**声明的持久消息位上拒收退役包装
 // `{ kind: 'plugin', plugin }`，迁移表又给未知插件名统一加 `plugin:` 前缀
 // （sources.ts producerKind），故 `plugin:lesson-loop` 既是注入身份也是读回身份。
-
-/** 未知数组：非数组退空表（不经 any 扩散，逐元素仍是 unknown）。 */
-function unknownArray(value: unknown): readonly unknown[] {
-  return Array.isArray(value) ? value : [];
-}
 
 /**
  * /lessons-digest 回执里的单条候选规则行：category 与 statement 都是模型产出
@@ -212,7 +206,7 @@ async function drainStreamToText(
   }
   if (!isRecord(finishReason) || finishReason["kind"] !== "stop") {
     // 官方 `FinishReason` 只在 `aborted` / `error` 两档带 `failure`（installed
-    // @deepseek-ai/dsh-llm/lib/types/types.d.ts:132-150），`tool-calls`/`max-tokens` 没有这一位。
+    // @deepseek-ai/dsh-llm/lib/types/types.d.ts），`tool-calls`/`max-tokens` 没有这一位。
     // 旧版写成"任何非 stop 都可能带 failure"，那是比契约更宽的声明：宽出来的一档
     // 在渲染分支里长出测不到的路径。现在按官方判别联合收窄后再读，交付判据
     // （failure 是否对象、message 是否字符串）保留——适配器交来的形状不由本包决定。
@@ -255,7 +249,7 @@ export interface DigestResult {
  * runDigest 的收尾入参：消息表（语言由调用点决定）+ 用户附加说明 + **本会话事件流**。
  * `events` 由调用方取好交进来（host 走官方 `ctx.sessionQuery.observeSession()`），本文件
  * 不再自己读会话日志：官方把同步事件读取接口 `Session.snapshotEvents` 标成 `@deprecated`
- * （installed @deepseek-ai/dsh-session/lib/types/index.d.ts:218-224 "new calls are
+ * （installed @deepseek-ai/dsh-session/lib/types/index.d.ts "new calls are
  * prohibited"），而本文件是纯函数、拿不到 ctx——把取数留在唯一真正持有 ctx 的地方。
  * 值域是官方判别联合（`SessionEvent`，shared/本包都按它分支），非数组交付一律退空表
  * 那条 `unknownArray` 判据仍然生效。
@@ -571,7 +565,7 @@ export async function runDigest(
       `[lesson-loop] digest events payload is not an array (${typeof events}); digesting without feedback`,
     );
   }
-  const feedbacks = collectNegativeFeedback(unknownArray(events));
+  const feedbacks = collectNegativeFeedback(arrayOf(events));
   const cwd = options.cwd ?? session.header?.cwd;
   const project = deriveProject(cwd);
   const background = lessonsBackground(store, project, messages);

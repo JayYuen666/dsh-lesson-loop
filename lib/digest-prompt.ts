@@ -14,7 +14,7 @@ import type { NegativeFeedback } from "./negative-feedback.ts";
 import { fill } from "./messages.ts";
 import type { LessonLoopMessages } from "./messages.ts";
 import { z } from "zod";
-import { truncateCodePoints } from "@jayyuen66/dsh-plugin-shared/lib/text";
+import { truncateCodePoints } from "@jayyuen66/dsh-plugin-shared/tool";
 
 /** 背景去重的**事件扫描窗**（条数）：先取更宽的窗口再按 category+signature 去重——
  *  只扫 limit 条事件时，热点签名（每拒绝一次就写一条的 dangerous-bash 一类）能把

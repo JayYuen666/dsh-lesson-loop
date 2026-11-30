@@ -25,7 +25,7 @@
 //     `busy_timeout`；判据仍是"每条都进了库"，任何一批回滚就保留源文件不改名。
 
 import { existsSync, renameSync } from "node:fs";
-import { errorText } from "@jayyuen66/dsh-plugin-shared/lib/errors";
+import { errorText } from "@jayyuen66/dsh-plugin-shared/tool";
 import type { LessonDb } from "./lesson-db.ts";
 import { readJsonl } from "./lesson-jsonl.ts";
 import { normalizeLessonRow } from "./lesson-store.ts";

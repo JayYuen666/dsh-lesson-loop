@@ -12,18 +12,14 @@
 // 第二组门禁扫注释：日期与轮次编号写下时有用，读的人只会困惑，且没有任何读者能从中重建
 // 当时的上下文。只扫注释行与文档；夹具里的日期（modifiedAfter 之类的边界值）是数据，
 // 角色文档里的日期是内容，两者都不在禁止名单内。
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { listDeclarations } from "../build-types.mjs";
 import { SETTINGS_NAMESPACE } from "../lib/rules-layout.ts";
 
 const pkgDir = path.join(import.meta.dirname, "..");
-
-/** 声明入口（package.json 的 `types` 指向它），也是「types/ 是否产出」的存在性锚点。 */
-const DECLARATION_ENTRY = "types/host.d.ts";
 
 /**
  * 只在注释与文档里禁的指涉：日期。
@@ -244,8 +240,10 @@ describe("发布形态", () => {
   it("包根的每一份 .md 都在发布名单里（npm 只自动附带 README* 与 LICENSE）", async () => {
     // 封住这一类而不是每加一份文档补一条断言：漏写 `files` 时 npm 页面看不出异常。
     const { shipped } = await readSurface();
+    // SECURITY.md 是仓库治理文件（GitHub 从仓库根读取），刻意不随包发布——npm 也不自动
+    // 附带它，进 tarball 只会多一份冗余；哪天要随包发，写进 files 即可回到这条判据。
     const docs = readdirSync(pkgDir)
-      .filter((name) => name.endsWith(".md"))
+      .filter((name) => name.endsWith(".md") && name !== "SECURITY.md")
       .toSorted();
     expect(docs.length, "包根至少该有一份 .md").toBeGreaterThan(0);
     for (const doc of docs) {
@@ -261,94 +259,14 @@ describe("发布形态", () => {
   });
 });
 
-/** 产出 `types/host.d.ts` 的那批输入：lib/ 下任一文件变新都算声明过期。 */
-function declarationSources(): string[] {
-  return [
-    "host.ts",
-    ...readdirSync(path.join(pkgDir, "lib"))
-      .filter((name) => name.endsWith(".ts"))
-      .map((name) => path.join("lib", name)),
-  ];
-}
-
-/**
- * `types/` 下全部声明的清单与正文（循环里 await 会被 `no-await-in-loop` 判红）。
- *
- * @returns 声明文件名（相对 `types/`）与其正文
- */
-async function declarationTexts(): Promise<{ file: string; text: string }[]> {
-  const produced = await listDeclarations(path.join(pkgDir, "types"), "");
-  expect(produced.length, "types/ 至少该产出一个声明文件").toBeGreaterThan(0);
-  return Promise.all(
-    produced.map(async (file) => ({
-      file,
-      text: await readFile(path.join(pkgDir, "types", file), "utf8"),
-    })),
-  );
-}
-
-describe("类型声明随包发布（build:types 的产物）", () => {
-  it("声明入口存在，且 types/ 真的产出了声明文件", async () => {
-    // 缺声明没有运行期信号：tsserver 与 npm 页面只会静默退化成"无类型模块"。
-    expect(existsSync(path.join(pkgDir, DECLARATION_ENTRY)), `${DECLARATION_ENTRY} 不存在`).toBe(
-      true,
-    );
-    const produced = await listDeclarations(path.join(pkgDir, "types"), "");
-    expect(produced.length, "types/ 至少该产出一个声明文件").toBeGreaterThan(0);
-  });
-
-  it("声明不比它派生的源码旧（types 不能停在上一版源码上）", () => {
-    // 按时间判：声明由 host.ts / lib/*.ts emit，"过期"的充要表现就是某个源文件比声明新。
-    // 按导出名比对反过来要求产物已存在，`vitest run` 单跑时先撞墙。
-    const declaredAt = statSync(path.join(pkgDir, DECLARATION_ENTRY)).mtimeMs;
-    const stale = declarationSources().filter(
-      (rel) => statSync(path.join(pkgDir, rel)).mtimeMs > declaredAt,
-    );
-    expect(
-      stale,
-      `types/ 比这些源文件旧：${stale.join("、")}——请运行 npm run build:types`,
-    ).toStrictEqual([]);
-  });
-
-  it("声明产物不含本机绝对路径或包管理器内部路径", async () => {
-    // tsc 会把 rootDir 之外解析到的真实路径写进类型（`typeof import("/Users/…")`），那是
-    // 构建机的家目录。两条判据都以引号为锚：泄漏只可能走说明符与字符串字面量类型这两种形态，
-    // 不带引号去扫正文会把注释里的 factual 表述误判成泄漏（实测误杀过"macOS /tmp ↔
-    // /private/tmp 软链"那句）。
-    const MACHINE_PATH_PATTERNS: readonly RegExp[] = [
-      /["']\/(?:Users|home|var|private)\//u,
-      /["'][^"']*node_modules\//u,
-    ];
-    for (const entry of await declarationTexts()) {
-      for (const pattern of MACHINE_PATH_PATTERNS) {
-        expect(
-          pattern.test(entry.text),
-          `types/${entry.file} 命中 ${pattern}：声明里带了构建机的本机路径`,
-        ).toBe(false);
-      }
-    }
-  });
-
-  it("声明里的相对说明符不残留源码 .ts 后缀（消费方解析得到的必须是产物）", async () => {
-    // 包里没有 `lib/x.ts`，只有 `types/lib/x.d.ts`；留着源码后缀，消费方解析到的就是悬空文件。
-    const SOURCE_SPECIFIER = /from\s+["']\.{1,2}\/[^"']*\.ts["']/u;
-    for (const entry of await declarationTexts()) {
-      expect(
-        SOURCE_SPECIFIER.test(entry.text),
-        `types/${entry.file} 的相对说明符仍指源码 .ts，消费方解析不到：请运行 npm run build:types`,
-      ).toBe(false);
-    }
-  });
-});
-
 /** 宿主 dsh 家族的包名前缀（本组判据按它筛，收常量）。 */
 const DSH_PREFIX = "@deepseek-ai/dsh-";
 
 /**
  * 本仓运行期源码（`host.ts`、`lib/`、`src/`）里引用的 shared 子路径。
  *
- * 不扫 `build-*.mjs`（构建期）、`*.config.ts` 与 `types/`（生成物）：它们不进发布形态。
- * @returns 去重并按字典序排好的子路径（如 `lib/text`）。
+ * 不扫 `build-*.mjs`（构建期）与 `*.config.ts`：它们不进发布形态。
+ * @returns 去重并按字典序排好的子路径（如 `tool`）。
  */
 async function sharedSubpathsUsedAtRuntime(): Promise<string[]> {
   const sources = await collectSources(pkgDir, "");
@@ -428,8 +346,8 @@ describe("宿主依赖的版本形状（升级防线）", () => {
     // 分流规则以**构建产物**为准而不是源码：源码里的 `import type` 会被编译抹掉，只有
     // host.js/client.js 里真的按包名引用外部包的那些才需要宿主在运行期在场。当前五枚
     // （`schemastery` 默认导入、`dsh-brand` 与 `dsh-home-paths` 具名导入、
-    // `dsh-typert-protocol` 的 `TypertRemoteService`、以及 shared 的 `lib/text` 值导入的
-    // `dsh-output-retention`）都是值导入，因此进 peer 且不标 optional；只被类型引用的留在
+    // `dsh-typert-protocol` 的 `TypertRemoteService`、以及 shared 的文本模块
+    // （`internal/tool/text`）值导入的 `dsh-output-retention`）都是值导入，因此进 peer 且不标 optional；只被类型引用的留在
     // dev，编译期解析得到、运行期不相干。
     const { manifest } = await readSurface();
     const leaked = Object.keys(manifest.dependencies ?? {}).filter((name) =>
@@ -585,7 +503,7 @@ describe("dsh 声明（宿主按这些字段决定装什么、加载什么）", 
     if (client === undefined) {
       return;
     }
-    // client-modules 的判据（packages/client/modules/src/index.ts:836-857）：platform 必须是
+    // client-modules 的判据（packages/client/modules/src/index.ts）：platform 必须是
     // "web" 才当 client 行；声明了 dsh.client 却 export 不出 ./client 时**抛错**，整条装载失败。
     expect(client.platform).toBe("web");
     const target = filesOf(manifest.exports?.["./client"] ?? undefined);

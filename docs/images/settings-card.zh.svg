@@ -1,0 +1,285 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1180" height="720" viewBox="0 0 1180 720"
+     preserveAspectRatio="xMidYMid meet"
+     overflow="hidden"
+     class="dsh-lsc" role="img"
+     aria-labelledby="dsh-lsc-title"
+     aria-describedby="dsh-lsc-desc"
+     lang="zh-CN" xml:lang="zh-CN">
+  <title id="dsh-lsc-title">DSH PLUGIN · 设置卡：四组十三个字段</title>
+  <desc id="dsh-lsc-desc">设置卡分四组：闭环四个开关，晋升与衰减六个阈值，容量与流水两个上限，证据读取一个页大小，共十三个字段。写入的值在下一个事件或回合重新读取，无需重启；enabled 关闭会停止退出清算并暂停周期衰减，reportEnabled 只停 report 与 lessons-digest。卡外还有 digestTimeoutMs、decayIntervalMs 与 maxInjectedRules 三个部署值。</desc>
+
+  <defs>
+    <linearGradient id="dsh-lsc-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#13100a"/>
+      <stop offset="100%" stop-color="#0e0c09"/>
+    </linearGradient>
+    <linearGradient id="dsh-lsc-accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f7ad31"/>
+      <stop offset="100%" stop-color="#a78bfa"/>
+    </linearGradient>
+    <linearGradient id="dsh-lsc-top" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f7ad31" stop-opacity=".55"/>
+      <stop offset="50%" stop-color="#a78bfa" stop-opacity=".55"/>
+      <stop offset="100%" stop-color="#f7ad31" stop-opacity=".55"/>
+    </linearGradient>
+    <linearGradient id="dsh-lsc-pill" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f7ad31" stop-opacity=".16"/>
+      <stop offset="100%" stop-color="#a78bfa" stop-opacity=".10"/>
+    </linearGradient>
+    <linearGradient id="dsh-lsc-tile" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7ad31" stop-opacity=".20"/>
+      <stop offset="100%" stop-color="#c07b22" stop-opacity=".24"/>
+    </linearGradient>
+    <radialGradient id="dsh-lsc-glow-gold">
+      <stop offset="0%" stop-color="#f7ad31" stop-opacity=".22"/>
+      <stop offset="100%" stop-color="#f7ad31" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="dsh-lsc-glow-violet">
+      <stop offset="0%" stop-color="#a78bfa" stop-opacity=".14"/>
+      <stop offset="100%" stop-color="#a78bfa" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dsh-lsc-grid" width="34" height="34" patternUnits="userSpaceOnUse">
+      <path d="M0.5 34V0.5H34" fill="none" stroke="#ffffff" stroke-opacity=".05"/>
+    </pattern>
+  </defs>
+
+  <style type="text/css">
+    .dsh-lsc {
+      font-family: Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei",
+        "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+    }
+
+    .dsh-lsc .lsc-brand {
+      fill: url(#dsh-lsc-accent);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: .4px;
+    }
+
+    .dsh-lsc .lsc-title,
+    .dsh-lsc .lsc-section,
+    .dsh-lsc .lsc-panel-title {
+      fill: #f2f5fb;
+      font-weight: 700;
+    }
+
+    .dsh-lsc .lsc-title { font-size: 34px; }
+    .dsh-lsc .lsc-section { font-size: 16px; }
+    .dsh-lsc .lsc-panel-title { font-size: 18px; }
+
+    .dsh-lsc .lsc-sub,
+    .dsh-lsc .lsc-count,
+    .dsh-lsc .lsc-note {
+      fill: #aeb9cc;
+    }
+
+    .dsh-lsc .lsc-sub { font-size: 15px; }
+    .dsh-lsc .lsc-count { font-size: 12.5px; }
+    .dsh-lsc .lsc-note { font-size: 13.5px; }
+
+    .dsh-lsc .lsc-label {
+      fill: #f7ad31;
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: .4px;
+    }
+
+    .dsh-lsc .lsc-mono {
+      fill: #f7ad31;
+      font-family: ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace;
+      font-size: 13.5px;
+    }
+
+    .dsh-lsc .lsc-footer-text {
+      fill: #d6deec;
+      font-size: 14px;
+    }
+
+    .dsh-lsc .lsc-panel,
+    .dsh-lsc .lsc-card {
+      fill: #ffffff;
+      stroke: #ffffff;
+    }
+
+    .dsh-lsc .lsc-panel { fill-opacity: .045; stroke-opacity: .10; }
+    .dsh-lsc .lsc-card { fill-opacity: .03; stroke-opacity: .07; }
+
+    .dsh-lsc .lsc-chip {
+      fill: url(#dsh-lsc-pill);
+      stroke: #f7ad31;
+      stroke-opacity: .35;
+    }
+
+    .dsh-lsc .lsc-tile {
+      fill: url(#dsh-lsc-tile);
+      stroke: #f7ad31;
+      stroke-opacity: .30;
+    }
+
+    .dsh-lsc .lsc-icon {
+      fill: none;
+      stroke: #f7ad31;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .dsh-lsc .lsc-violet-box {
+      fill: #a78bfa;
+      fill-opacity: .10;
+      stroke: #a78bfa;
+      stroke-opacity: .36;
+    }
+
+    .dsh-lsc .lsc-callout {
+      fill: #cfbfff;
+      font-size: 13.5px;
+    }
+
+    .dsh-lsc .lsc-callout-title {
+      font-size: 14px;
+      font-weight: 700;
+    }
+  </style>
+
+  <!-- 背景 -->
+  <g aria-hidden="true">
+    <rect width="1180" height="720" fill="url(#dsh-lsc-bg)"/>
+    <circle cx="1015" cy="0" r="330" fill="url(#dsh-lsc-glow-gold)"/>
+    <circle cx="0" cy="720" r="300" fill="url(#dsh-lsc-glow-violet)"/>
+    <rect width="1180" height="720" fill="url(#dsh-lsc-grid)"/>
+    <rect width="1180" height="3" fill="url(#dsh-lsc-top)"/>
+  </g>
+
+  <!-- 页头 -->
+  <text x="56" y="46" class="lsc-brand">DSH PLUGIN · 设置卡</text>
+  <text x="56" y="87" class="lsc-title">四组十三项，下一次事件生效</text>
+  <text x="56" y="120" class="lsc-sub">开关、阈值、容量与证据页大小都在卡上；三个部署值在卡外。</text>
+
+  <rect x="944" y="56" width="112" height="32" rx="16" class="lsc-chip"/>
+  <circle cx="966" cy="72" r="3.5" fill="#f7ad31" aria-hidden="true"/>
+  <text x="979" y="77" font-size="13" font-weight="600" fill="#f7ad31">13 个字段</text>
+
+  <g aria-hidden="true">
+    <rect x="1072" y="46" width="52" height="52" rx="16" class="lsc-tile"/>
+    <g transform="translate(1086 60)" class="lsc-icon">
+      <path d="M4 3v7m0 4v7 M12 3v5m0 4v9 M20 3v9m0 4v5"/>
+      <rect x="1.5" y="10" width="5" height="4" rx="1"/>
+      <rect x="9.5" y="8" width="5" height="4" rx="1"/>
+      <rect x="17.5" y="12" width="5" height="4" rx="1"/>
+    </g>
+  </g>
+
+  <!-- 左栏：四组字段 -->
+  <g>
+    <rect x="56" y="152" width="684" height="480" rx="18" class="lsc-panel"/>
+
+    <g transform="translate(76 172)">
+      <rect width="644" height="84" rx="12" class="lsc-card"/>
+      <text x="16" y="25" class="lsc-section">闭环</text>
+      <text x="628" y="25" text-anchor="end" class="lsc-count">4 个开关</text>
+
+      <rect x="16" y="38" width="144" height="32" rx="9" class="lsc-chip"/>
+      <text x="28" y="58" class="lsc-mono">enabled</text>
+      <rect x="172" y="38" width="144" height="32" rx="9" class="lsc-chip"/>
+      <text x="184" y="58" class="lsc-mono">reportEnabled</text>
+      <rect x="328" y="38" width="144" height="32" rx="9" class="lsc-chip"/>
+      <text x="340" y="58" class="lsc-mono">injectEnabled</text>
+      <rect x="484" y="38" width="144" height="32" rx="9" class="lsc-chip"/>
+      <text x="496" y="58" class="lsc-mono">sectionEnabled</text>
+    </g>
+
+    <g transform="translate(76 266)">
+      <rect width="644" height="124" rx="12" class="lsc-card"/>
+      <text x="16" y="25" class="lsc-section">晋升与衰减</text>
+      <text x="628" y="25" text-anchor="end" class="lsc-count">6 个阈值</text>
+
+      <rect x="16" y="38" width="196" height="32" rx="9" class="lsc-chip"/>
+      <text x="28" y="58" class="lsc-mono">promoteThreshold</text>
+      <rect x="224" y="38" width="196" height="32" rx="9" class="lsc-chip"/>
+      <text x="236" y="58" class="lsc-mono">demoteThreshold</text>
+      <rect x="432" y="38" width="196" height="32" rx="9" class="lsc-chip"/>
+      <text x="444" y="58" class="lsc-mono">demoteMinSamples</text>
+
+      <rect x="16" y="78" width="196" height="32" rx="9" class="lsc-chip"/>
+      <text x="28" y="98" class="lsc-mono">demoteRatio</text>
+      <rect x="224" y="78" width="196" height="32" rx="9" class="lsc-chip"/>
+      <text x="236" y="98" class="lsc-mono">reviveThreshold</text>
+      <rect x="432" y="78" width="196" height="32" rx="9" class="lsc-chip"/>
+      <text x="444" y="98" class="lsc-mono">decayDays</text>
+    </g>
+
+    <g transform="translate(76 400)">
+      <rect width="644" height="84" rx="12" class="lsc-card"/>
+      <text x="16" y="25" class="lsc-section">容量与流水</text>
+      <text x="628" y="25" text-anchor="end" class="lsc-count">2 个上限</text>
+
+      <rect x="16" y="38" width="300" height="32" rx="9" class="lsc-chip"/>
+      <text x="28" y="58" class="lsc-mono">maxLessonsBytes</text>
+      <rect x="328" y="38" width="300" height="32" rx="9" class="lsc-chip"/>
+      <text x="340" y="58" class="lsc-mono">maxStatementChars</text>
+    </g>
+
+    <g transform="translate(76 494)">
+      <rect width="644" height="84" rx="12" class="lsc-card"/>
+      <text x="16" y="25" class="lsc-section">证据读取</text>
+      <text x="628" y="25" text-anchor="end" class="lsc-count">1 个页大小</text>
+
+      <rect x="16" y="38" width="300" height="32" rx="9" class="lsc-chip"/>
+      <text x="28" y="58" class="lsc-mono">evidencePageSize</text>
+    </g>
+
+    <text x="76" y="607" class="lsc-note">写入的值在下一个事件或回合重新读取，不需要重启宿主。</text>
+  </g>
+
+  <!-- 右栏：写入语义 -->
+  <g transform="translate(764 152)">
+    <rect width="360" height="480" rx="18" class="lsc-panel"/>
+    <text x="20" y="36" class="lsc-panel-title">写入语义</text>
+
+    <text x="20" y="69" class="lsc-mono">enabled</text>
+    <text x="20" y="92" class="lsc-note">总闸：关闭会停退出清算，并暂停周期衰减。</text>
+
+    <text x="20" y="124" class="lsc-mono">reportEnabled</text>
+    <text class="lsc-note">
+      <tspan x="20" y="147">更窄：只停 report() 与 /lessons-digest；</tspan>
+      <tspan x="20" y="168">pass() 记账与退出清算仍随 enabled。</tspan>
+    </text>
+
+    <path d="M20 192H340" fill="none" stroke="#ffffff" stroke-opacity=".10"/>
+
+    <text x="20" y="220" class="lsc-label">卡上每一项</text>
+    <text class="lsc-note">
+      <tspan x="20" y="245">都有宿主语言的一行提示；</tspan>
+      <tspan x="20" y="266">默认值、允许范围与改动影响以卡片为准。</tspan>
+    </text>
+    <text class="lsc-note">
+      <tspan x="20" y="299">开关只影响后续事件；</tspan>
+      <tspan x="20" y="320">不会改写已有规则的状态。</tspan>
+    </text>
+
+    <rect x="20" y="350" width="320" height="110" rx="12" class="lsc-violet-box"/>
+    <g class="lsc-callout">
+      <text x="36" y="376" class="lsc-callout-title">规则库不是设置字段。</text>
+      <text>
+        <tspan x="36" y="399">规则在评审台逐卡处理，只有人工动作</tspan>
+        <tspan x="36" y="419">能改变 armed / rejected 等状态。</tspan>
+        <tspan x="36" y="439">卡上只配置闭环的行为参数。</tspan>
+      </text>
+    </g>
+  </g>
+
+  <!-- 页脚：卡外部署值 -->
+  <g>
+    <rect x="56" y="648" width="1068" height="48" rx="14" class="lsc-panel"/>
+    <rect x="68" y="660" width="3" height="24" rx="1.5"
+          fill="url(#dsh-lsc-accent)" aria-hidden="true"/>
+    <g transform="translate(84 662)" class="lsc-icon" aria-hidden="true">
+      <ellipse cx="10" cy="4" rx="7" ry="2.5"/>
+      <path d="M3 4v6c0 1.4 3.1 2.5 7 2.5s7 -1.1 7 -2.5V4"/>
+      <path d="M3 10v6c0 1.4 3.1 2.5 7 2.5s7 -1.1 7 -2.5v-6"/>
+    </g>
+    <text x="116" y="677" class="lsc-footer-text">卡外部署值（注册行 config:，重启生效）：digestTimeoutMs 120000 · decayIntervalMs 86400000 · maxInjectedRules 50（0 = 不限）</text>
+  </g>
+</svg>

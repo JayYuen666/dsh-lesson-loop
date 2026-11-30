@@ -1,0 +1,439 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1180" height="720" viewBox="0 0 1180 720"
+     preserveAspectRatio="xMidYMid meet"
+     role="img" aria-labelledby="dsh-title" aria-describedby="dsh-desc"
+     xml:lang="en">
+  <title id="dsh-title">DSH PLUGIN · LESSON LIFECYCLE — From evidence to armed — and back to candidate</title>
+  <desc id="dsh-desc">Machines gather and measure; only a human action writes armed.</desc>
+
+  <defs>
+    <linearGradient id="dsh-background" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0" stop-color="#13100a"/>
+      <stop offset="1" stop-color="#0e0c09"/>
+    </linearGradient>
+
+    <radialGradient id="dsh-amber-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#f7ad31" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#f7ad31" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="dsh-violet-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#a78bfa" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="dsh-top-rule" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0" stop-color="#f7ad31" stop-opacity=".55"/>
+      <stop offset=".5" stop-color="#a78bfa" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#f7ad31" stop-opacity=".55"/>
+    </linearGradient>
+
+    <linearGradient id="dsh-accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0" stop-color="#f7ad31"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+
+    <linearGradient id="dsh-number-fill" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0" stop-color="#f7ad31"/>
+      <stop offset="1" stop-color="#c07b22"/>
+    </linearGradient>
+
+    <linearGradient id="dsh-badge-fill" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0" stop-color="#f7ad31" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#a78bfa" stop-opacity=".10"/>
+    </linearGradient>
+
+    <linearGradient id="dsh-icon-fill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0" stop-color="#f7ad31" stop-opacity=".20"/>
+      <stop offset="1" stop-color="#c07b22" stop-opacity=".24"/>
+    </linearGradient>
+
+    <pattern id="dsh-grid" width="34" height="34" patternUnits="userSpaceOnUse">
+      <path d="M.5 34V.5H34"
+            fill="none" stroke="#ffffff" stroke-opacity=".05" stroke-width="1"/>
+    </pattern>
+
+    <clipPath id="dsh-canvas-clip" clipPathUnits="userSpaceOnUse">
+      <rect width="1180" height="720"/>
+    </clipPath>
+
+    <marker id="dsh-arrow" viewBox="0 0 10 10"
+            markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10"
+            refX="9" refY="5" orient="auto">
+      <path d="M0 0 L9 5 L0 10 Z" fill="#f7ad31" fill-opacity=".85"/>
+    </marker>
+  </defs>
+
+  <style>
+    .dsh-text {
+      font-family: Inter, "Segoe UI", Arial, "Liberation Sans", sans-serif;
+    }
+
+    .dsh-heading {
+      fill: #f2f5fb;
+      font-weight: 700;
+    }
+
+    .dsh-copy {
+      fill: #d6deec;
+      fill-opacity: .82;
+    }
+
+    .dsh-muted {
+      fill: #94a0b6;
+      fill-opacity: .85;
+    }
+
+    .dsh-label {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1.6px;
+    }
+
+    .dsh-panel {
+      fill: #ffffff;
+      fill-opacity: .045;
+      stroke: #ffffff;
+      stroke-opacity: .10;
+    }
+
+    .dsh-panel-soft {
+      fill: #ffffff;
+      fill-opacity: .03;
+      stroke: #ffffff;
+      stroke-opacity: .07;
+    }
+
+    .dsh-panel-armed {
+      fill: #ffffff;
+      fill-opacity: .03;
+      stroke: #f7ad31;
+      stroke-opacity: .45;
+      stroke-width: 1.1;
+    }
+
+    .dsh-step-disc {
+      fill: url(#dsh-number-fill);
+      opacity: .92;
+    }
+
+    .dsh-step-number {
+      fill: #0b0d12;
+      font-size: 13.5px;
+      font-weight: 750;
+      text-anchor: middle;
+    }
+
+    .dsh-bullet {
+      fill: #f7ad31;
+      fill-opacity: .8;
+    }
+
+    .dsh-badge {
+      fill: url(#dsh-badge-fill);
+    }
+
+    .dsh-badge-text {
+      font-size: 11px;
+      font-weight: 600;
+      text-anchor: middle;
+    }
+
+    .dsh-icon-tile {
+      fill: url(#dsh-icon-fill);
+      stroke: #f7ad31;
+      stroke-opacity: .28;
+    }
+
+    .dsh-icon {
+      fill: none;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .dsh-flow {
+      fill: none;
+      stroke: #f7ad31;
+      stroke-opacity: .7;
+      stroke-width: 1.6;
+    }
+  </style>
+
+  <g clip-path="url(#dsh-canvas-clip)" aria-hidden="true">
+    <rect width="1180" height="720" fill="url(#dsh-background)"/>
+    <circle cx="1014.8" cy="0" r="330" fill="url(#dsh-amber-glow)"/>
+    <circle cx="0" cy="720" r="300" fill="url(#dsh-violet-glow)"/>
+    <rect width="1180" height="720" fill="url(#dsh-grid)"/>
+    <rect width="1180" height="3" fill="url(#dsh-top-rule)" opacity=".9"/>
+  </g>
+
+  <g class="dsh-text">
+    <!-- Header -->
+    <g>
+      <text x="56" y="48" font-size="12.5" font-weight="700"
+            letter-spacing="2.4" fill="url(#dsh-accent)">DSH PLUGIN · LESSON LIFECYCLE</text>
+      <text x="56" y="88" class="dsh-heading" font-size="31"
+            letter-spacing="-.4">From evidence to armed — and back to candidate</text>
+      <text x="56" y="120" class="dsh-muted"
+            font-size="15">Machines gather and measure; only a human action writes armed.</text>
+
+      <rect x="882" y="29" width="174" height="30" rx="15"
+            class="dsh-badge" stroke="#f7ad31" stroke-opacity=".4"/>
+      <circle cx="899" cy="44" r="3.5" fill="#f7ad31"/>
+      <text x="910" y="48.5" fill="#f7ad31"
+            font-size="12.5" font-weight="650">human-armed only</text>
+
+      <rect x="1072" y="18" width="52" height="52" rx="16" class="dsh-icon-tile"/>
+      <g transform="translate(1086 32)" class="dsh-icon" stroke="#f7ad31" aria-hidden="true">
+        <path d="M3 12 A9 9 0 0 1 12 3 A9.75 9.75 0 0 1 18.74 5.74 L21 8"/>
+        <path d="M21 3V8H16"/>
+        <path d="M21 12 A9 9 0 0 1 12 21 A9.75 9.75 0 0 1 5.26 18.26 L3 16"/>
+        <path d="M8 16H3V21"/>
+      </g>
+    </g>
+
+    <!-- Clockwise connectors -->
+    <g class="dsh-flow" aria-hidden="true">
+      <path d="M716 192 C772 192 816 220 872 220" marker-end="url(#dsh-arrow)"/>
+      <path d="M998 268V316" marker-end="url(#dsh-arrow)"/>
+      <path d="M872 364 C816 364 772 392 716 392" marker-end="url(#dsh-arrow)"/>
+      <path d="M464 392 C408 392 364 364 308 364" marker-end="url(#dsh-arrow)"/>
+      <path d="M182 316V268" marker-end="url(#dsh-arrow)"/>
+      <path d="M308 220 C364 220 408 192 464 192" marker-end="url(#dsh-arrow)"/>
+    </g>
+
+    <!-- Lifecycle steps -->
+    <g transform="translate(464 144)">
+      <rect width="252" height="96" rx="14" class="dsh-panel"/>
+      <circle cx="26" cy="23" r="12" class="dsh-step-disc"/>
+      <text x="26" y="28" class="dsh-step-number">1</text>
+      <text x="48" y="28" class="dsh-heading" font-size="15">Evidence</text>
+      <g class="dsh-copy" font-size="12">
+        <circle cx="18" cy="45" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="49">guard plugins report</text>
+        <circle cx="18" cy="62" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="66">digest drafts candidates</text>
+        <circle cx="18" cy="79" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="83">signature folded</text>
+      </g>
+    </g>
+
+    <g transform="translate(872 172)">
+      <rect width="252" height="96" rx="14" class="dsh-panel"/>
+      <circle cx="26" cy="23" r="12" class="dsh-step-disc"/>
+      <text x="26" y="28" class="dsh-step-number">2</text>
+      <text x="48" y="28" class="dsh-heading" font-size="15">Merge</text>
+      <g class="dsh-copy" font-size="12">
+        <circle cx="18" cy="45" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="49">ledger row appended</text>
+        <circle cx="18" cy="62" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="66">ruleKey lookup</text>
+        <circle cx="18" cy="79" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="83">hit → accumulate</text>
+      </g>
+    </g>
+
+    <g transform="translate(872 316)">
+      <rect width="252" height="96" rx="14" class="dsh-panel"/>
+      <circle cx="26" cy="23" r="12" class="dsh-step-disc"/>
+      <text x="26" y="28" class="dsh-step-number">3</text>
+      <text x="48" y="28" class="dsh-heading" font-size="15">Review</text>
+      <g class="dsh-copy" font-size="12">
+        <circle cx="18" cy="45" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="49">ready at threshold</text>
+        <circle cx="18" cy="62" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="66">human reads card</text>
+        <circle cx="18" cy="79" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="83">statement editable</text>
+      </g>
+    </g>
+
+    <g transform="translate(464 344)">
+      <rect width="252" height="96" rx="14" class="dsh-panel-armed"/>
+      <circle cx="26" cy="23" r="12" class="dsh-step-disc"/>
+      <text x="26" y="28" class="dsh-step-number">4</text>
+      <text x="48" y="28" class="dsh-heading" font-size="15">Armed</text>
+      <g class="dsh-copy" font-size="12">
+        <circle cx="18" cy="45" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="49">status = armed</text>
+        <circle cx="18" cy="62" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="66">armedAt written</text>
+        <circle cx="18" cy="79" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="83">counters cleared</text>
+      </g>
+    </g>
+
+    <g transform="translate(56 316)">
+      <rect width="252" height="96" rx="14" class="dsh-panel"/>
+      <circle cx="26" cy="23" r="12" class="dsh-step-disc"/>
+      <text x="26" y="28" class="dsh-step-number">5</text>
+      <text x="48" y="28" class="dsh-heading" font-size="15">Inject</text>
+      <g class="dsh-copy" font-size="12">
+        <circle cx="18" cy="45" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="49">every new root session</text>
+        <circle cx="18" cy="62" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="66">full text, fenced</text>
+        <circle cx="18" cy="79" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="83">cap maxInjectedRules</text>
+      </g>
+    </g>
+
+    <g transform="translate(56 172)">
+      <rect width="252" height="96" rx="14" class="dsh-panel"/>
+      <circle cx="26" cy="23" r="12" class="dsh-step-disc"/>
+      <text x="26" y="28" class="dsh-step-number">6</text>
+      <text x="48" y="28" class="dsh-heading" font-size="15">Measure</text>
+      <g class="dsh-copy" font-size="12">
+        <circle cx="18" cy="45" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="49">violation on hit</text>
+        <circle cx="18" cy="62" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="66">pass ledger</text>
+        <circle cx="18" cy="79" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="83">suppressed @ dispose</text>
+      </g>
+    </g>
+
+    <!-- Human arming note -->
+    <g>
+      <rect x="572" y="249" width="36" height="36" rx="11" class="dsh-icon-tile"/>
+      <g transform="translate(581 258) scale(.75)"
+         class="dsh-icon" stroke="#f7ad31" aria-hidden="true">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+        <circle cx="9" cy="7" r="4"/>
+        <path d="M16 11l2 2 4-4"/>
+      </g>
+      <text x="590" y="304" text-anchor="middle" fill="#f7ad31"
+            font-size="13.5" font-weight="700">only arm writes armed</text>
+      <text x="590" y="324" text-anchor="middle" class="dsh-muted"
+            font-size="11.5">rejected / archived / demoted never revive</text>
+    </g>
+
+    <!-- Automatic and human actions -->
+    <g transform="translate(56 452)">
+      <rect width="1068" height="54" rx="14" class="dsh-panel-soft"/>
+      <path d="M94 11V43" fill="none" stroke="#ffffff" stroke-opacity=".10"/>
+
+      <text x="18" y="22" class="dsh-label" fill="#4ed17e">AUTO</text>
+      <text x="110" y="22" class="dsh-copy"
+            font-size="12.5">merge · ready marker · injection · counters · recurrence verdict · periodic decay · auto-revive</text>
+
+      <text x="18" y="42" class="dsh-label" fill="#f7ad31">HUMAN</text>
+      <text x="110" y="42" class="dsh-copy"
+            font-size="12.5">arm · reject · demote · archive · edit · revive · delete · run /lessons-digest</text>
+    </g>
+
+    <!-- Maintenance paths -->
+    <path d="M56 522H492 M688 522H1124"
+          fill="none" stroke="#f7ad31" stroke-opacity=".22" aria-hidden="true"/>
+    <text x="590" y="526" text-anchor="middle"
+          class="dsh-label" fill="#f7ad31">MAINTENANCE PATHS</text>
+
+    <g transform="translate(56 538)">
+      <rect width="252" height="104" rx="14" class="dsh-panel"/>
+      <rect x="14" y="13" width="26" height="26" rx="8" class="dsh-icon-tile"/>
+      <g transform="translate(18 17) scale(.75)"
+         class="dsh-icon" stroke="#f7ad31" aria-hidden="true">
+        <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36
+                 a.25 .25 0 0 1-.48 0L9.24 2.18a.25 .25 0 0 0-.48 0
+                 l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>
+      </g>
+      <text x="48" y="31" class="dsh-heading" font-size="13.5">Demote</text>
+
+      <rect x="134" y="15" width="104" height="22" rx="11"
+            class="dsh-badge" stroke="#f7ad31" stroke-opacity=".35"/>
+      <text x="186" y="30" class="dsh-badge-text" fill="#f7ad31">auto + manual</text>
+
+      <g class="dsh-copy" font-size="12">
+        <circle cx="18" cy="51" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="55">v ≥ 3 · v+s ≥ 5 · ratio ≥ 0.5</text>
+        <circle cx="18" cy="68" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="72">on recurrence or decay</text>
+        <circle cx="18" cy="85" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="89">manual demote too</text>
+      </g>
+    </g>
+
+    <g transform="translate(328 538)">
+      <rect width="252" height="104" rx="14" class="dsh-panel"/>
+      <rect x="14" y="13" width="26" height="26" rx="8" class="dsh-icon-tile"/>
+      <g transform="translate(18 17) scale(.75)"
+         class="dsh-icon" stroke="#4ed17e" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"/>
+        <path d="M12 6v6l4 2"/>
+      </g>
+      <text x="48" y="31" class="dsh-heading" font-size="13.5">Decay flag</text>
+
+      <rect x="134" y="15" width="104" height="22" rx="11"
+            class="dsh-badge" stroke="#4ed17e" stroke-opacity=".35"/>
+      <text x="186" y="30" class="dsh-badge-text" fill="#4ed17e">one pass clears</text>
+
+      <g class="dsh-copy" font-size="12">
+        <circle cx="18" cy="51" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="55">suppressed === 0</text>
+        <circle cx="18" cy="68" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="72">aged past decayDays (30)</text>
+        <circle cx="18" cy="85" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="89">stays armed, flagged</text>
+      </g>
+    </g>
+
+    <g transform="translate(600 538)">
+      <rect width="252" height="104" rx="14" class="dsh-panel"/>
+      <rect x="14" y="13" width="26" height="26" rx="8" class="dsh-icon-tile"/>
+      <g transform="translate(18 17) scale(.75)"
+         class="dsh-icon" stroke="#f7ad31" aria-hidden="true">
+        <path d="M3 12 A9 9 0 1 0 12 3 A9.75 9.75 0 0 0 5.26 5.74 L3 8"/>
+        <path d="M3 3V8H8"/>
+      </g>
+      <text x="48" y="31" class="dsh-heading" font-size="13.5">Revive</text>
+
+      <rect x="112" y="15" width="126" height="22" rx="11"
+            class="dsh-badge" stroke="#f7ad31" stroke-opacity=".35"/>
+      <text x="175" y="30" class="dsh-badge-text" fill="#f7ad31">never auto-armed</text>
+
+      <g class="dsh-copy" font-size="12">
+        <circle cx="18" cy="51" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="55">rejected recurs ×3</text>
+        <circle cx="18" cy="68" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="72">back to candidate</text>
+        <circle cx="18" cy="85" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="89">evidence kept</text>
+      </g>
+    </g>
+
+    <g transform="translate(872 538)">
+      <rect width="252" height="104" rx="14" class="dsh-panel"/>
+      <rect x="14" y="13" width="26" height="26" rx="8" class="dsh-icon-tile"/>
+      <g transform="translate(18 17) scale(.75)"
+         class="dsh-icon" stroke="#a78bfa" aria-hidden="true">
+        <path d="M12 7v14"/>
+        <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5
+                 a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13
+                 a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>
+      </g>
+      <text x="48" y="31" class="dsh-heading" font-size="13.5">Digest</text>
+
+      <rect x="120" y="15" width="118" height="22" rx="11"
+            class="dsh-badge" stroke="#a78bfa" stroke-opacity=".35"/>
+      <text x="179" y="30" class="dsh-badge-text" fill="#a78bfa">human-triggered</text>
+
+      <g class="dsh-copy" font-size="12">
+        <circle cx="18" cy="51" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="55">you run /lessons-digest</text>
+        <circle cx="18" cy="68" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="72">negatives + lessons</text>
+        <circle cx="18" cy="85" r="2.2" class="dsh-bullet"/>
+        <text x="30" y="89">≤ 20 per run</text>
+      </g>
+    </g>
+
+    <!-- Storage note -->
+    <g>
+      <rect x="56" y="654" width="1068" height="42" rx="14" class="dsh-panel-soft"/>
+      <rect x="68" y="664" width="3" height="22" rx="1.5" fill="url(#dsh-accent)"/>
+      <text x="84" y="680" class="dsh-copy"
+            font-size="13.5">One SQLite store holds rules, the lesson ledger and session ledgers; the card surface runs on Typert Remote lessonLoopRules.</text>
+    </g>
+  </g>
+</svg>

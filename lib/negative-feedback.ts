@@ -10,7 +10,7 @@
 
 // 从对象安全读字段：字面量键走变量参数，绕开 dot-notation 与
 // noPropertyAccessFromIndexSignature 的互斥。
-import { fieldOf } from "@jayyuen66/dsh-plugin-shared/lib/record";
+import { fieldOf } from "@jayyuen66/dsh-plugin-shared/tool";
 
 /** 一条人工差评（kind 区分消息差评与会话备注）。 */
 export interface NegativeFeedback {

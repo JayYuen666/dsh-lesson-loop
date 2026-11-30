@@ -309,7 +309,9 @@ jobs:
           # 已存在时 pnpm 也会拒，但这里的报错能点名是哪个版本，而不是一句冲突。
           encoded="${name/@/%40}"
           encoded="${encoded//\//%2f}"
-          state=$(curl -s --max-time 20 --retry 3 --retry-connrefused "https://registry.npmjs.org/$encoded" | node -e 'let s="";process.stdin.on("data",(d)=>{s+=d}).on("end",()=>{try{const j=JSON.parse(s);process.stdout.write(Object.keys(j.versions??{}).includes(process.argv[1])?"yes":"no")}catch{process.stdout.write("error")}})' "$version")
+          # curl 只把 JSON 落到文件，由 node 另行读文件解析：不是「下载即执行」管道，curl 的超时/重试语义保留。
+          curl -s --max-time 20 --retry 3 --retry-connrefused -o "$RUNNER_TEMP/dsh-registry.json" "https://registry.npmjs.org/$encoded"
+          state=$(node -e 'const fs=require("node:fs");try{const j=JSON.parse(fs.readFileSync(0,"utf8"));process.stdout.write(Object.keys(j.versions??{}).includes(process.argv[1])?"yes":"no")}catch{process.stdout.write("error")}' "$version" < "$RUNNER_TEMP/dsh-registry.json")
           case "$state" in
             yes) echo "::error::$name@$version 已在 registry 上——先改版本再发"; exit 1;;
             no) : ;;
@@ -360,7 +362,7 @@ jobs:
           encoded="${PKG_NAME/@/%40}"
           encoded="${encoded//\//%2f}"
           for attempt in $(seq 1 30); do
-            if curl -s --max-time 20 --retry 3 --retry-connrefused "https://registry.npmjs.org/$encoded" | node -e 'let s="";process.stdin.on("data",(d)=>{s+=d}).on("end",()=>{try{const j=JSON.parse(s);process.stdout.write(Object.keys(j.versions??{}).includes(process.argv[1])?"yes":"no")}catch{process.stdout.write("error")}})' "$PKG_VERSION" | grep -qx yes; then
+            if curl -s --max-time 20 --retry 3 --retry-connrefused -o "$RUNNER_TEMP/dsh-registry.json" "https://registry.npmjs.org/$encoded" && node -e 'const fs=require("node:fs");try{const j=JSON.parse(fs.readFileSync(0,"utf8"));process.stdout.write(Object.keys(j.versions??{}).includes(process.argv[1])?"yes":"no")}catch{process.stdout.write("error")}' "$PKG_VERSION" < "$RUNNER_TEMP/dsh-registry.json" | grep -qx yes; then
               echo "registry 已可见 $PKG_NAME@$PKG_VERSION"
               exit 0
             fi

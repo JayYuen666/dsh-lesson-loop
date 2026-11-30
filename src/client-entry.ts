@@ -1,5 +1,5 @@
 // lesson-loop client 半：自进化环设置卡（配置开关 + 规则评审台）。
-// 参照 ctx-observe / session-rescue 的卡片模式：keyed plugins.bundle.config 槽，
+// 参照 session-rescue / quality-gate 的卡片模式：keyed plugins.bundle.config 槽，
 // React 由模块系统提供（rolldown external），只用 createElement。
 // 数据那一栏：官方 Typert Remote（宿主侧 lib/rules-remote.ts，客户端读取器见
 // src/rules-reader.ts）——全量规则 + 计数读 `stats()`，人工动作走 `ruleAction()`。
@@ -18,7 +18,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import { RULES_BUNDLE_PACKAGE } from "../lib/rules-shape.ts";
 import type { RuleEvidenceView } from "../lib/rules-shape.ts";
 import type { BuiltInLocaleId } from "@deepseek-ai/dsh-client-locale/client";
-import type { LocaleDictOf } from "@deepseek-ai/dsh-client-ui-slots";
+import type { LocaleDictOf } from "@deepseek-ai/dsh-client-ui-slots/client";
 import type { SlotRegistry } from "@deepseek-ai/dsh-client-ui-renderer/client";
 import type {
   ConfigForm,
@@ -26,8 +26,8 @@ import type {
   ConfigForms as ConfigFormsService,
 } from "@deepseek-ai/dsh-client-ui-settings/client";
 // 槽位契约的所有权在属主包：`plugins.bundle.config` 由 plugin-manager 通过
-// `declare module '@deepseek-ai/dsh-client-ui-slots' { interface SlotMap }` 交出
-// （installed `dsh-client-ui-plugin-manager/lib/types/client/slot-contract.d.ts:111-120`，
+// `declare module '@deepseek-ai/dsh-client-ui-slots/client' { interface SlotMap }` 交出
+// （installed `dsh-client-ui-plugin-manager/lib/types/client/slot-contract.d.ts`，
 // 文件头明写「A registrant merges this contract with `import type` and registers through
 // `ctx.slots`; it never imports this package at runtime」）。本包原先没把那份 merge 载入
 // program：槽位名只是照抄来的 `ClientCtx.slots` 签名里的一枚 `string`，拼错 key 编译期不红，
@@ -53,12 +53,12 @@ import {
   Section,
   ToggleCell,
   ToggleGrid,
+  arrayOf,
   diffTouched,
-  ensureCardUiCss,
   fieldOf,
   isRecord,
   splitHint,
-  useInvalidFields,
+  useCardDraft,
 } from "@jayyuen66/dsh-plugin-shared/client";
 
 /** 本包 `NS` 的第三重身份：官方 locale 的命名空间（前两重 = loader 条目 id 与 settings
@@ -74,13 +74,13 @@ const NS: LocaleNs = "lesson-loop";
 //  - 下面这个常量 = 本包在 profile 里那条 bundle 的**包名**，只当槽位 key 用。
 // `plugins.bundle.config` 是按 bundle 包名 keyed 的槽位：宿主把注册项的 key 与
 // bundle 包名精确相等匹配后才渲染（installed
-// dsh-client-ui-plugin-manager/lib/client.js:2907 的
+// dsh-client-ui-plugin-manager/lib/client.js 的
 // `renderSlot("plugins.bundle.config", { view: "page" }, { entryKey: pkg.name })` →
-// dsh-client-ui-renderer/lib/client.js:1179 的 `e.options.key === opts?.entryKey`；
-// 同插件页 :3979 的 `configured: ledger.bundles.has(openPkg.name)` 读的就是这批 key），
-// 契约文本 installed dsh-client-ui-plugin-manager/lib/types/client/slot-contract.d.ts:111-115
+// dsh-client-ui-renderer/lib/client.js 的 `e.options.key === opts?.entryKey`；
+// 同插件页的 `configured: ledger.bundles.has(openPkg.name)` 读的就是这批 key），
+// 契约文本 installed dsh-client-ui-plugin-manager/lib/types/client/slot-contract.d.ts
 // （"keyed by the bundle's package name"），首方先例
-// dsh-experimental-client-ui-voice-input/lib/client.js:5659-5661。
+// dsh-experimental-client-ui-voice-input/lib/client.js。
 // 写成裸条目 id（`lesson-loop`）时 ledger 里没有这个键 → 插件页永不出卡。
 // 包名唯一来源：`~/.dsh/profiles/web/package.json` 的 `dsh.profile.bundles`；
 // test/profile-bundle.ts 把唯一来源读进测试，test/build-client.test.ts 的产物漂移检查据此钉。
@@ -174,17 +174,12 @@ function normalizeRuleCardView(value: unknown): RuleCardView | null {
   return card;
 }
 
-/** 未知数组：非数组退空表（不经 any 扩散，逐元素仍是 unknown）。 */
-function unknownArray(value: unknown): readonly unknown[] {
-  return Array.isArray(value) ? value : [];
-}
-
 /** 规则列表投影：整字段不是数组时不给卡片（undefined 与空列表语义不同）。 */
 function rulesField(value: unknown): RuleCardView[] | undefined {
   let result: RuleCardView[] | undefined;
   if (Array.isArray(value)) {
     const rules: RuleCardView[] = [];
-    for (const item of unknownArray(value)) {
+    for (const item of arrayOf(value)) {
       const card = normalizeRuleCardView(item);
       if (card !== null) {
         rules.push(card);
@@ -222,19 +217,6 @@ const ACTIONS_ROW_CLASS = "llc-actions";
 /** 规则卡动作行的小号按钮（sonarjs 重复字面量门禁收成常量）。 */
 const RULE_BTN_CLASS = "dsu-btn dsu-btnSm";
 
-const CARD_CSS = [
-  ".llc-digest-hint{margin-top:8px}",
-  ".llc-section{margin:10px 0 4px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary,#5c626e)}",
-  ".llc-rule{border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:8px 10px;margin:6px 0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-primary,inherit)}",
-  ".llc-rule-meta{color:var(--dsw-alias-label-tertiary,#8a8f99);margin-top:4px}",
-  ".llc-statement{white-space:pre-wrap;word-break:break-word}",
-  ".llc-rule-sig{color:var(--dsw-alias-label-tertiary,#8a8f99);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:2px;word-break:break-all;font-size:12px}",
-  ".llc-evidence{margin-top:6px;padding-left:8px;border-left:2px solid var(--dsw-alias-border-l2)}",
-  ".llc-evidence-item{margin:4px 0;color:var(--dsw-alias-label-secondary,#5c626e)}",
-  ".llc-evidence-detail{white-space:pre-wrap;word-break:break-word;color:var(--dsw-alias-label-primary,inherit)}",
-  ".llc-danger{color:var(--dsw-alias-label-error,#c4314b)}",
-].join("\n");
-
 // ── 端点数据类型 ─────────────────────────────────────────────────────────
 
 export interface RuleCardView {
@@ -270,18 +252,18 @@ interface StatsPayload {
 }
 
 /**
- * 0.2.1-alpha.2 的客户端配置表：一个条目（= profile 条目 id，本包 `lesson-loop`）的共享表单。
+ * 当前宿主的客户端配置表：一个条目（= profile 条目 id，本包 `lesson-loop`）的共享表单。
  * 契约源：installed
  * `dsh-client-ui-settings/lib/types/client/config-form-types.d.ts` 的 `ConfigForm<T>`
- * （`getSnapshot:35` / `subscribe:41` / `set:62` / `unset:70`；`mutate:52` 本卡不用），
- * 快照三处 `status:11` / `value:13` / `writable:28` 见同文件 `ConfigFormSnapshot:6-29`——
+ * （`getSnapshot` / `subscribe` / `set` / `unset`；`mutate` 本卡不用），
+ * 快照三处 `status` / `value` / `writable` 见同文件 `ConfigFormSnapshot`——
  * 与旧 `settingsScope` 的读取接口同名，故卡片侧的降级逻辑（cardStore 的逐字段守卫、
  * status/writable 双条件）原样可用。
  * ⚠ 旧 `ctx.settingsScope.bind({ namespace })` 连同 `settingsScope` 服务已被宿主移除
  * （installed 全树零命中），入口换成 `ctx.configForms.get(entryId)`（installed
- * `.../client/config-form.d.ts:137`，服务本身由同文件 :94-98 的 Context 增强交出）。
+ * `.../client/config-form.d.ts`，服务本身由同文件的 Context 增强交出）。
  * ⚠ 消费契约里**没有** `dispose`：`get()` 交回的是 provider 自己持有的那张共享表单
- * （同文件 :133-136 "The entry's form, owned by this provider"，实例按 entryId 缓存在
+ * （同文件 "The entry's form, owned by this provider"，实例按 entryId 缓存在
  * provider 的 forms 表里，随 provider 的 fiber 一起回收），消费者无权销毁它。
  */
 export type EntryForm = ConfigForm<Record<string, unknown>>;
@@ -303,7 +285,7 @@ export type LocaleCatalog = Record<BuiltInLocaleId, LocaleDictOf<typeof NS>>;
 /** 本卡自己的渲染视模型（官方 `ConfigFormSnapshot` 的有用子集 + 兜底值）。
  *  `status`/`writable` 两位不再手写联合：它们取自属主包交给配置页的那份官方状态
  *  （`ConfigPageForm['state']`，installed `dsh-client-ui-plugin-manager/lib/types/client/
- *  slot-contract.d.ts:166-171`，其类型就是官方 `ConfigFormSnapshot<Record<string, unknown>>`
+ *  slot-contract.d.ts`，其类型就是官方 `ConfigFormSnapshot<Record<string, unknown>>`
  *  的再投影）。宿主把 status 的取值域或 writable 的必选性一改，这里当场红。
  *  两者都满足才允许写，故保持**必选**，不用可选位假装它们会缺（writable 是独立于 status
  *  的「Host 文档是否接受写入」位，memory 模式永假）；`value` 是本卡的兜底收窄（官方
@@ -760,8 +742,8 @@ export interface LlcCardProps {
   t: Translate;
   useCard: <State>(selector: (snap: CardSnapshot) => State) => State;
   /**
-   * 原子提交：直通 0.2.1-alpha.2 的 `ConfigForm.mutate`（installed
-   * `dsh-client-ui-settings/lib/types/client/config-form-types.d.ts:52`）——**一次**
+   * 原子提交：直通当前宿主的 `ConfigForm.mutate`（installed
+   * `dsh-client-ui-settings/lib/types/client/config-form-types.d.ts`）——**一次**
    * 带上全部字段改动与读到的 revision，由宿主一次校验、一次 CAS、一次写到磁盘。
    *
    * 为什么不是逐字段 `set`/`unset`（0.1.6 的写法，也是本卡此前的实现）：那是一串彼此
@@ -1332,21 +1314,26 @@ function LlcCard(props: LlcCardProps): ReactNode {
   const { value } = snap;
   const writable = snap.status === "ready" && snap.writable;
   // 保存条状态：touched = 用户动过的字段（undefined = 恢复默认/unset）
-  const [touched, setTouched] = useState<FieldDraft>({});
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  // 越界集与重置信号由 shared 的 `useInvalidFields()` 提供（七个仓共用同一套判定）。
-  const invalid = useInvalidFields();
+  // 越界集与重置信号由 shared 的 `useCardDraft()` 提供（七个仓共用同一套判定）。
+  const {
+    touched,
+    setTouched,
+    eff,
+    setField,
+    clearField,
+    discard,
+    invalid,
+    dirtyKeys,
+    pendingCount,
+  } = useCardDraft<FieldDraft>(value, {
+    onDiscard: () => {
+      setSaveError(null);
+    },
+  });
   const { blocked, resetToken, reportInvalid } = invalid;
-  const eff = (field: string): unknown => (field in touched ? touched[field] : value[field]);
-  const dirtyCount = diffTouched(touched, value).length;
-  const dirty = dirtyCount > 0;
-  const setField = (field: string, nextValue: SettingsValue): void => {
-    setTouched((entry) => ({ ...entry, [field]: nextValue }));
-  };
-  const clearField = (field: string): void => {
-    setTouched((entry) => ({ ...entry, [field]: undefined }));
-  };
+  const dirty = dirtyKeys.length > 0;
   const [stats, setStats] = useState<StatsPayload | null>(null);
   const [statsError, setStatsError] = useState<string | null>(null);
   const [ruleBusy, setRuleBusy] = useState(false);
@@ -1401,11 +1388,6 @@ function LlcCard(props: LlcCardProps): ReactNode {
       console.error("[lesson-loop] save failed:", error);
     }
   };
-  const discard = (): void => {
-    setTouched({});
-    setSaveError(null);
-    invalid.clear();
-  };
 
   const onDone = (ok: boolean, message?: string): void => {
     if (ok) {
@@ -1423,7 +1405,7 @@ function LlcCard(props: LlcCardProps): ReactNode {
     busy,
     dirty: dirty || blocked,
     blocked,
-    dirtyCount: dirtyCount + invalid.count,
+    dirtyCount: pendingCount,
     rulesRemote: reader,
     ruleBusy,
     showAll,
@@ -1451,21 +1433,21 @@ function LlcCard(props: LlcCardProps): ReactNode {
 /**
  * 本卡用到的三项 ctx 能力：三位里两位直接取官方宿主服务的类型，不再自己抄签名。
  *
- * - `effect`：cordis 官方效应面（installed `@deepseek-ai/cordis/lib/types/fiber.d.ts:8`
- *   的 `interface Context extends Pick<Fiber, 'effect'>`，:157/:159 两个重载）。原先自己抄的
+ * - `effect`：cordis 官方效应面（installed `@deepseek-ai/cordis/lib/types/fiber.d.ts`
+ *   的 `interface Context extends Pick<Fiber, 'effect'>`，两个重载）。原先自己抄的
  *   `(factory, label?) => void` 把「效应 disposer 可以 await」这条真实契约藏掉了。
  * - `slots`：官方 `SlotRegistry`（renderer 把它增强进 cordis `Context`）的**方法子集投影**。
  *   取 `Pick` 而不是 `Context["slots"]` 整个类型：`SlotRegistry` 是带 private 字段的 cordis
- *   `Service` 类（installed `dsh-client-ui-renderer/lib/types/client/registry.d.ts:46`），
+ *   `Service` 类（installed `dsh-client-ui-renderer/lib/types/client/registry.d.ts`），
  *   TS 对它做名义比较，测试替身无法满足。`register` 逐字复用 `SlotCore['register']`
- *   （`registry.d.ts:85`，两个重载），`inject` 是 `registry.d.ts:111` 的「按槽位声明
- *   生命周期装 effect」那一位（disposer 随 collapse 重跑工厂的语义就写在 :100）。合并进
+ *   （`registry.d.ts`，两个重载），`inject` 是 `registry.d.ts` 的「按槽位声明
+ *   生命周期装 effect」那一位（disposer 随 collapse 重跑工厂的语义就写在同文件）。合并进
  *   `SlotMap` 的槽位键在这里是**编译期受检**的：`inject`/`register` 的 key 参数域就是
  *   `keyof SlotMap & string`，而 `plugins.bundle.config` 那一枚由文件头那条 `import type`
  *   从属主包载入。
  *   ⚠ 与照抄的那一份的差异全在类型声明上，本卡行为不变，但值得记下：
  *    ① 官方 `inject` 回一枚 idempotent disposer（照抄的那一份是 `void`）；
- *    ② 官方工厂的返回类型是 `SlotInjectionEffect`（`registry.d.ts:44`，那个联合没从 dts
+ *    ② 官方工厂的返回类型是 `SlotInjectionEffect`（`registry.d.ts`，那个联合没从 dts
  *      导出：`(() => void) | Iterable<() => void, void, void>`），**没有** `undefined`
  *      那一支——照抄的那一份允许「工厂什么都不回收」，从今天起编译期就红；本卡交回的正是一枚
  *      `unregister`，形状不变；
@@ -1473,20 +1455,20 @@ function LlcCard(props: LlcCardProps): ReactNode {
  *      对上 owner + inject + 标准席位合成出的 `ComposedProps`，dts 明写 "checked at this
  *      call site"），照抄的那一份是 `view: unknown` = 什么都不查。
  * - `configForms`：只投影用到的 `get`。官方 `ConfigForms.get` 是泛型
- *   （`<T>(entryId) => ConfigForm<T>`，installed `config-form.d.ts:137`），且
+ *   （`<T>(entryId) => ConfigForm<T>`，installed `config-form.d.ts`），且
  *   `ConfigForms` 同样是 Service 类 → 既不能整类型用，也不能把 `Pick` 交给测试替身；这里把
  *   `T` 钉在本卡唯一取的那张表单上，返回类型仍是官方 `ConfigForm`。
  * - `locale`：官方 `@deepseek-ai/dsh-client-locale` 的 client 面（`LocaleRuntime`，
  *   installed `lib/types/client/index.d.ts`）在本卡实际用到的那两条**类型化**重载上的
  *   投影，取在本包命名空间 `typeof NS` 上（`NS` 已 merge 进 `LocaleNamespaceMap`，见
  *   ui-messages.ts）：
- *   - `register`：官方 :199 那条，字典参数就是上面的 `LocaleCatalog`，两语必须一次交齐。
- *     ⚠ 不走官方 :209 那条未类型化的三参重载（`dict: LocaleDict = Record<string, string>`）：
+ *   - `register`：官方类型化那条，字典参数就是上面的 `LocaleCatalog`，两语必须一次交齐。
+ *     ⚠ 不走官方未类型化的三参重载（`dict: LocaleDict = Record<string, string>`）：
  *     `UiMessages` 按 lint 的 `consistent-type-definitions` 必须是 `interface`，而
  *     interface 拿不到隐式索引签名，实测
  *     `Index signature for type 'string' is missing in type 'UiMessages'`。
- *   - `bind`：官方 :219 那条，结果即本包的 `Translate`（= `TranslateNS<'lesson-loop'>`）。
- *     ⚠ 不写成 `LocaleRuntime['bind']`：那会把官方**未类型化**的重载（:226，返回
+ *   - `bind`：官方类型化那条，结果即本包的 `Translate`（= `TranslateNS<'lesson-loop'>`）。
+ *     ⚠ 不写成 `LocaleRuntime['bind']`：那会把官方**未类型化**的重载（返回
  *     `Translate<string>`）一起带进目标类型，任何单一实现都满足不了两条（实测
  *     `Type 'string' is not assignable to type 'LocaleKeysOf<"lesson-loop">'`）。
  *     顺带白拿一条漂移保护：`NS` 与 merge 的命名空间键分叉时，`LocaleCatalog` 那一位先红。
@@ -1498,12 +1480,12 @@ export interface ClientCtx {
    *  不激活（见 src/rules-reader.ts 的文件头）。 */
   get?: (name: string, strict?: boolean) => unknown;
   slots: Pick<SlotRegistry, "inject" | "register">;
-  /** 0.2.1-alpha.2 的配置表单服务（installed
-   *  `dsh-client-ui-settings/lib/types/client/config-form.d.ts:94-98` 交出
-   *  `Context.configForms`，`get:137` 按 profile 条目 id 取那张共享表单）：取代已随宿主
+  /** 当前宿主的配置表单服务（installed
+   *  `dsh-client-ui-settings/lib/types/client/config-form.d.ts` 交出
+   *  `Context.configForms`，`get` 按 profile 条目 id 取那张共享表单）：取代已随宿主
    *  移除的 `settingsScope`（installed 全树零命中，继续注入它 = 整条 client 入口挂不上）。
    *  注入只需 `configForms` 本身——写侧的 `remote.settings` 由 provider 自己的 fiber 承担
-   *  （同文件 :111-113 明写「letting a shared form write through the caller's context
+   *  （同文件明写「letting a shared form write through the caller's context
    *  would make every caller declare `remote.settings`」，故此处不必声明）。 */
   configForms: {
     /** 只用 get 这一位，按方法子集投影：官方 `ConfigForms` 是带 private 字段的 Service
@@ -1511,7 +1493,7 @@ export interface ClientCtx {
      *  改名/换类型即在本地编译失败。 */
     get: (entryId: string) => ConfigForm<Record<string, unknown>>;
     /** 卡片声明跟着"宿主是否 served 本命名空间"走的那一位（官方 `ConfigForms.whileServed`，
-     *  installed config-form.d.ts:138-151）：整条签名绑官方成员，本卡不自造。 */
+     *  installed config-form.d.ts）：整条签名绑官方成员，本卡不自造。 */
     whileServed: ConfigFormsService["whileServed"];
   };
   locale: {
@@ -1577,18 +1559,7 @@ function apply(ctx: ClientCtx): void {
     },
     "lesson-loop-card: apply guard",
   );
-  ctx.effect(() => {
-    const disposeShared = ensureCardUiCss();
-    const tag = document.createElement("style");
-    tag.id = "lesson-loop-card-css";
-    tag.textContent = CARD_CSS;
-    document.head.append(tag);
-    return () => {
-      tag.remove();
-      disposeShared();
-    };
-  }, "lesson-loop-card: styles");
-  // 本包的共享表单：条目 id == cordis.patch.yml 里的裸 id `lesson-loop`（0.2.1-alpha.2 里
+  // 本包的共享表单：条目 id == cordis.patch.yml 里的裸 id `lesson-loop`（当前宿主里
   // settings 命名空间即条目 id，注册是隐式的，插件侧不再有 register 那一步），与 host
   // 半 `Config` 投影出的那段同源，故直接复用 NS。
   const scope = ctx.configForms.get(NS);
@@ -1598,7 +1569,7 @@ function apply(ctx: ClientCtx): void {
   // effect 回收），再 bind 出稳定的取文案函数交给卡片。语言切换由宿主驱动 slot 重渲染，
   // 无需重载页面。
   // ⚠ 这与旧的「zh / en 各调一次 register、闭包里收两个 disposer」是**同一条代码路径**：
-  // installed `dsh-client-locale/lib/client.js:1387-1413` 的 `register(ns, localeOrDicts,
+  // installed `dsh-client-locale/lib/client.js` 的 `register(ns, localeOrDicts,
   // dict)` 在第二参不是字符串时走 `Object.entries(localeOrDicts)`，逐语校验标签与重复后
   // 写进同一张 `dicts.get(ns)` 表，返回的**一枚** disposer 把这批 locale 全删掉。故注册项
   // 数与回收范围都不变，只是一枚效应承载（旧写法要自己拼两个 disposer）。
@@ -1608,7 +1579,7 @@ function apply(ctx: ClientCtx): void {
   // 没有远程通道的部署交 undefined，卡片照常渲染、数据那一栏显示读不到。
   const rulesRemote = createRulesReader(ctx);
   // 卡片只在宿主**真的 served 本命名空间**时才声明（官方 `ConfigForms.whileServed`，
-  // installed config-form.d.ts:138-151）：本卡编辑的就是 `NS` 这一段，宿主没投影它
+  // installed config-form.d.ts）：本卡编辑的就是 `NS` 这一段，宿主没投影它
   // （本包没装 / 该条目没启用）时页面不该出现这张全只读、stats 也拉不到的空卡。
   // 首方规则同一句：ui-settings-agent-loop 的 `configForms.whileServed([NS], …)`。
   ctx.effect(
@@ -1617,7 +1588,7 @@ function apply(ctx: ClientCtx): void {
         ctx.slots.inject("plugins.bundle.config", () => {
           const unregister = ctx.slots.register(
             {
-              // 0.1.6：settings.plugin.item 已删除；plugins.bundle.config 按 bundle 包名 keyed
+              // 早期宿主已删除 settings.plugin.item；plugins.bundle.config 按 bundle 包名 keyed
               // （key 用 BUNDLE_PKG，**不是** NS——NS 只喂 configForms.get()，见文件头）。
               name: "plugins.bundle.config",
               key: BUNDLE_PKG,
@@ -1632,14 +1603,14 @@ function apply(ctx: ClientCtx): void {
             },
             LlcCard,
           );
-          // disposer 只 unregister()，**不 dispose 表单**：0.2.1-alpha.2 的 `configForms.get(entryId)`
-          // 交回的是 provider 自己持有的那张共享表单（installed config-form.d.ts:133-137
+          // disposer 只 unregister()，**不 dispose 表单**：当前宿主的 `configForms.get(entryId)`
+          // 交回的是 provider 自己持有的那张共享表单（installed config-form.d.ts
           // "The entry's form, owned by this provider"），消费契约 `ConfigForm`
-          // （config-form-types.d.ts:33-71）里根本没有 dispose。slot collapse 会调用本 disposer
+          // （config-form-types.d.ts）里根本没有 dispose。slot collapse 会调用本 disposer
           // 并在再次声明时**重跑工厂**（installed dsh-client-ui-renderer/lib/types/client/
-          // registry.d.ts:100 "Collapse disposes the effect and a later declaration runs it
+          // registry.d.ts "Collapse disposes the effect and a later declaration runs it
           // again"）——表单共享且长活，所以重跑后写入依然写到磁盘；旧 `settingsScope` 那种「离开
-          // 插件页一次之后 scope 永久 disposed、每次保存被静默丢弃」的坑（0.1.6 的 fiber 级
+          // 插件页一次之后 scope 永久 disposed、每次保存被静默丢弃」的坑（早期宿主的 fiber 级
           // dispose）随该服务一起消失。
           return unregister;
         }),

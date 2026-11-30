@@ -1,5 +1,5 @@
 // host 全链测试：mock ctx 驱动 lesson-loop 的注册入口（0.2.1-alpha.2 隐式设置投影 + 页面策略）
-// 与服务供给 / 上报 / 收尾清算 / 会话开始注入 / webServer 端点（csrf）/ /lessons-digest
+// 与服务供给 / 上报 / 收尾清算 / 会话开始注入 / Typert Remote 规则接口 / /lessons-digest
 // 命令 / 衰减定时器。
 import { describe, it, beforeEach, afterEach, vi } from "vitest";
 import assert from "node:assert/strict";
@@ -56,15 +56,15 @@ interface FakeRes {
 }
 
 /**
- * 0.2.1-alpha.2 的 settings 宿主服务（`register`/`get`/`installSection` 已被宿主移除）：
+ * 当前 settings 宿主服务（`register`/`get`/`installSection` 已被宿主移除）：
  * describe（读，含跨命名空间的 locale）+ update（规则库 CAS 写）+ configure（页面策略）。
  * 对照 installed `@deepseek-ai/dsh-settings/lib/types/index.d.ts`：SettingsForms 残缺是
- * `configure`(:80) / `prepareDocument`(:91) / `describe`(:96) / `update`(:102) /
- * `replace`(:108) / `mutate`(:114)。本包只装用得到的三件——写走 `update(ns, patch,
+ * `configure` / `prepareDocument` / `describe` / `update` /
+ * `replace` / `mutate`。本包只装用得到的三件——写走 `update(ns, patch,
  * expectedRevision)`（merge 写，数组键整片覆盖，正是规则库要的语义），不用 `mutate`
  * （那是给脱敏视图做路径级编辑、避免覆掉 secret 的路子，本包一段里没有 secret）。
  * ⚠ 这份清单**不许**再补回 register/get：假件一旦有它们，host.ts 里"没有注册可被打回"
- * 那几条降级分支就只能在误判通过里躺着（真宿主 0.2.1-alpha.2 根本没有那两个方法）。
+ * 那几条降级分支就只能在误判通过里躺着（当前真宿主根本没有那两个方法）。
  */
 interface SettingsSurface {
   describe: () => unknown[];
@@ -86,7 +86,7 @@ interface FakeCtx {
   services: Record<string, unknown>;
   handlers: Record<string, ((payload: unknown, ...rest: unknown[]) => unknown)[]>;
   provided: Record<string, unknown>;
-  /** 官方 Disposable 允许异步（fiber.d.ts:41 注释：异步 disposer 由卸载 await）。 */
+  /** 官方 Disposable 允许异步（fiber.d.ts 注释：异步 disposer 由卸载 await）。 */
   effects: (() => unknown)[];
   routes: Record<string, (req: FakeReq, res: FakeRes) => void>;
   command: {
@@ -98,8 +98,8 @@ interface FakeCtx {
   section: {
     name: string;
     order: number;
-    /** 0.2.2-rc.5 起的段通知两枚：宿主在**装配**时把它们贴到变更/退役通知上
-     *  （packages/core/system-prompt/src/index.ts:93-104）。 */
+    /** 官方当前的段通知两枚：宿主在**装配**时把它们贴到变更/退役通知上
+     *  （packages/core/system-prompt/src/index.ts）。 */
     replacement?: string;
     retirement?: string;
     text: string | ((context: unknown) => string);
@@ -115,7 +115,7 @@ interface FakeCtx {
   /** 本插件 fiber 的替身：`configure` 的 owner 必须原样带回它（身份断言用）；
    *  `await()` 按 cordis 的生命周期语义建模——apply 跑在 fiber 变 ACTIVE **之前**，
    *  而真实宿主里 `settings.describe()` 只投影 ACTIVE 条目（harness
-   *  packages/settings/settings/src/index.ts:305-306），所以装载期读规则库只有等
+   *  packages/settings/settings/src/index.ts），所以装载期读规则库只有等
    *  `fiber.await()` 结算这一条路（host.ts 的 startBootMigrations）。假件里"结算"就是一个
    *  微任务边界：apply 期间同步读仍看不到行，await 之后的读取才落到 ACTIVE 语义上。 */
   fiber: { id: string; await: () => Promise<void>; state?: number };
@@ -166,8 +166,8 @@ const CONFIG_KEYS: string[] = Object.keys(
 /**
  * 复刻 cordis 交进 apply 的那份 Config：每个 volatile 字段一枚**稳定引用**，其 get() 现读
  * 假件解析值——与真实 Volatile 的"引用不变、值可变"同构（官方读取接口只有 `get()`，见
- * vendor/cosmokit/src/volatile.ts:9-11；createVolatile 的返回值另挂 symbol 键 `[write]`，
- * 见同文件 :39-45，故按 `get()` 认形状即可）。
+ * vendor/cosmokit/src/volatile.ts；createVolatile 的返回值另挂 symbol 键 `[write]`，
+ * 见同文件，故按 `get()` 认形状即可）。
  */
 function liveConfigRefs(read: (key: string) => unknown): Record<string, unknown> {
   // volatile 字段是稳定引用（值可变）；**非 volatile**（蒸馏超时与衰减周期）是普通
@@ -320,13 +320,13 @@ function makeCtx(
           configure: ctx.settings.configure,
         },
         // 子上下文的 effect 与父上下文**同构**：disposer 一样进 ctx.effects。少了这一层，
-        // "卸载 → 四条路由全部注销"那条断言就失去了观测点（旧实现把路由效应挂在父 ctx 上，
-        // disposer 自然在清单里；改挂子 ctx 后若子上下文丢弃 disposer，注销语义就成了空话）。
+        // 子 fiber 上的效应注销语义就成了空话（旧实现把路由效应挂在父 ctx 上，disposer
+        // 自然在清单里；改挂子 ctx 后若子上下文丢弃 disposer，卸载时就无人撤销）。
         effect(factory: () => (() => unknown) | undefined) {
           trackEffect(ctx, factory);
         },
         // 子上下文上的 `on`：真宿主里 listener 归这条 inject 子 fiber 所有、返回值是撤除
-        // 函数（vendor/cordis/src/events.ts:296-315）。假件必须同形，否则"effect 重跑留下
+        // 函数（vendor/cordis/src/events.ts）。假件必须同形，否则"effect 重跑留下
         // 旧监听"这个缺陷在单测里根本观测不到——父 ctx 的 `on` 不返回东西。
         on(event: string, handler: (payload: unknown) => void) {
           const list = ctx.handlers[event] ?? [];
@@ -513,9 +513,9 @@ function cardsOnDisk(): RuleCard[] {
   return [...read.cards];
 }
 
-/** 触发官方 agent/created（0.1.6-alpha.2 载荷 {agent, source, signal}）。
+/** 触发官方 agent/created（早期宿主载荷 {agent, source, signal}）。
  *  注入已改成幂等对账（读事件流 + 比对上一条），监听器交回 Promise 由宿主 await
- *  （packages/core/agent/src/index.ts:562-582 的 `await ctx.serial(...)`），
+ *  （packages/core/agent/src/index.ts 的 `await ctx.serial(...)`），
  *  所以这里也 await——不 await 就等于测"注入发生在首个回合之后"。 */
 async function fireCreated(ctx: FakeCtx, agent: unknown): Promise<void> {
   const session = (agent as { session?: { id?: unknown } } | undefined)?.session;
@@ -572,7 +572,7 @@ async function injectedDigest(ctx: FakeCtx): Promise<string> {
   return text!;
 }
 
-/** 触发官方 session/event（载荷 `(session, event)`，packages/core/session/src/index.ts:85）。
+/** 触发官方 session/event（载荷 `(session, event)`，packages/core/session/src/index.ts）。
  *  处理器同步起链，调用方按需 `await flushAsync()`。 */
 function fireSessionEvent(ctx: FakeCtx, session: unknown, event: unknown): void {
   const handlers = ctx.handlers["session/event"] ?? [];
@@ -733,11 +733,11 @@ function schemaDefaults(): Record<string, unknown> {
 }
 
 /**
- * 复刻宿主 packages/settings/settings/src/schema.ts:37-47 的 volatileForm()：
+ * 复刻宿主 packages/settings/settings/src/schema.ts 的 volatileForm()：
  * 「自身标了 volatile」或「是 object 且子树里有可编辑字段」的字段才进表单。
  * @returns 顶层 object 时给表单字段名清单；叶子可编辑时给 []；
  *  null = 该子树没有任何可编辑字段 → 宿主 describe() 会整条跳过本条目
- *  （settings/index.ts:308-309），写入则抛 `has no volatile fields`（:386）。
+ *  （settings/index.ts），写入则抛 `has no volatile fields`（同文件）。
  *  （用 null 而不是 undefined 表"没有"：本仓 lint 的 consistent-return 配了
  *  `treatUndefinedAsUnspecified`，`return undefined` 记作无值返回、与 `return []` 冲突。）
  */
@@ -754,7 +754,7 @@ function volatileFormOf(node: SchemaNode): string[] | null {
   return kept.length === 0 ? null : kept;
 }
 
-/** cordis.patch.yml 里的裸条目 id —— 0.2.1-alpha.2 的 settings 命名空间就是它。
+/** cordis.patch.yml 里的裸条目 id —— 当前宿主的 settings 命名空间就是它。
  *  读文件而不是抄常量：卡片绑的段 / 端点前缀 / 规则库读的段都按它对齐，写死会让测试与包体漂移。 */
 function patchEntryId(): string {
   const yml = readFileSync(fileURLToPath(new URL("../cordis.patch.yml", import.meta.url)), "utf8");
@@ -772,7 +772,7 @@ function patchEntryId(): string {
 }
 
 /** disposer 交回值是否可 await（官方允许异步 disposer 并由拆纤 await，
- *  cordis fiber.d.ts:38-41「they may be async, in which case unloading awaits them」）。 */
+ *  cordis fiber.d.ts「they may be async, in which case unloading awaits them」）。 */
 function isThenable(value: unknown): boolean {
   if (typeof value !== "object" || value === null) {
     return false;
@@ -1101,7 +1101,7 @@ describe("host：lesson-loop 的宿主半", () => {
       await fireCreated(ctx, { session: { id: "s9", header: { cwd } } });
       // headless/CLI 进程退出时 Cordis 先卸载插件：session/disposed 永远不来，
       // 不就地清算就会把这条暴露度观察整批丢掉（度量恒 0 → 规则永远不可判定）。
-      // 异步 disposer 由卸载 await（cordis fiber.d.ts:38-41「they may be async, in which
+      // 异步 disposer 由卸载 await（cordis fiber.d.ts「they may be async, in which
       // case unloading awaits them」）→ 这里 await 全部释放器，观测点从"给一次宏任务"
       // 升级成"退出清算真的写完了"。清算写完那条释放器顺手关闭连接，故读数改走新连接。
       await Promise.all(ctx.effects.map((dispose) => dispose()));
@@ -1471,7 +1471,7 @@ describe("host：lesson-loop 的宿主半", () => {
       assert.equal(await svc.ruleAction(first.candidate!.id, "arm"), "persisted");
       await fireCreated(ctx, { session: { id: "s9", header: { cwd } } });
       ctx.value["enabled"] = false;
-      // 异步 disposer 由卸载 await（cordis fiber.d.ts:38-41「they may be async, in which
+      // 异步 disposer 由卸载 await（cordis fiber.d.ts「they may be async, in which
       // case unloading awaits them」）→ 这里 await 全部释放器，观测点从"给一次宏任务"
       // 升级成"退出清算真的写完了"。
       await Promise.all(ctx.effects.map((dispose) => dispose()));
@@ -1498,7 +1498,7 @@ describe("host：lesson-loop 的宿主半", () => {
       const error = vi.spyOn(console, "error").mockImplementation(() => {
         // 断言在下方
       });
-      // 异步 disposer 由卸载 await（cordis fiber.d.ts:38-41「they may be async, in which
+      // 异步 disposer 由卸载 await（cordis fiber.d.ts「they may be async, in which
       // case unloading awaits them」）→ 这里 await 全部释放器，观测点从"给一次宏任务"
       // 升级成"退出清算真的写完了"。
       await Promise.all(ctx.effects.map((dispose) => dispose()));
@@ -2029,12 +2029,12 @@ describe("host：lesson-loop 的宿主半", () => {
   });
 
   describe("可选服务缺失（一律空清理，不注册任何面）", () => {
-    it("webServer/commands/systemPrompt/timer 全缺 → 装载照跑；缺席静默（inject 语义下不误报）", () => {
+    it("commands/systemPrompt/timer 全缺 → 装载照跑；缺席静默（inject 语义下不误报）", () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {
         // 断言在下方
       });
       const ctx = makeCtx();
-      for (const name of ["webServer", "commands", "systemPrompt", "timer"]) {
+      for (const name of ["commands", "systemPrompt", "timer"]) {
         Reflect.deleteProperty(ctx.services, name);
       }
       apply(ctx);
@@ -2156,7 +2156,7 @@ describe("host：lesson-loop 的宿主半", () => {
     });
 
     it("config 校验挂在 cordis 真正读取的入口键 Config 上（写成 ConfigSchema 即静默失效）", () => {
-      // registry 只认 `Config`（vendor/cordis/src/registry.ts:104 Plugin.Base.Config →
+      // registry 只认 `Config`（vendor/cordis/src/registry.ts Plugin.Base.Config →
       // fiber._resolveConfig → resolveConfig：`if (!runtime.Config) return config`）。
       // 本包曾把它挂在 `ConfigSchema` 键上，于是这条校验**从未跑过**：越界的行 config
       // 一路透传进 apply。键名与"它真的会拒"两件事都在这里钉住。
@@ -2194,11 +2194,11 @@ describe("host：lesson-loop 的宿主半", () => {
 
   // ── 0.2.1-alpha.2 隐式注册验收：命名空间与可编辑字段都是"从 Config 反推"出来的 ──────
   //
-  // 为什么单独要这一组：0.2.1-alpha.2 没有 `settings.register` 了，可编辑字段全靠 schema 上的
+  // 为什么单独要这一组：当前宿主没有 `settings.register` 了，可编辑字段全靠 schema 上的
   // `.volatile()` 标记。漏标一个不会报错，只会让那一项从设置卡上**静默消失**（宿主
   // 的 describe() 只投影 volatileForm 的结果）；全漏则整条被跳过
-  // （packages/settings/settings/src/index.ts:308-309），写入抛 `has no volatile fields`
-  // （:386）。这类退化在功能测试里全绿——只有拿宿主同一个判据回头看 schema 才拦得住。
+  // （packages/settings/settings/src/index.ts），写入抛 `has no volatile fields`
+  // （同文件）。这类退化在功能测试里全绿——只有拿宿主同一个判据回头看 schema 才拦得住。
   //
   // ⚠ 它拦不住的：条目 id 与已装配 profile 里那一行的对应关系（宿主读的是装配后的
   // `entry.options.id`，本包 cordis.patch.yml 只是它的来源），以及"cordis 真把 Config 挂上
@@ -2304,11 +2304,8 @@ describe("host：lesson-loop 的宿主半", () => {
       // owner 缺省是 settings 服务自己的 fiber —— 传错就等于给别人的页面定了策略。
       const ctx = makeCtx();
       apply(ctx);
-      // 装载期一共两份依赖声明：`settings`（页面策略）与 `webServer`（四条路由）。
-      // 后者是**子 fiber**：ctx.get 是无 inject 语义的存储读，官方注释写着 "or `undefined`
-      // when not (yet) provided"（installed @deepseek-ai/cordis/lib/types/reflect.d.ts:10-14），
-      // 真实宿主上 webServer 比本条目晚到位（隔离 DSH_HOME 实测 apply 当场 undefined、稍后
-      // 才交得出实例），只在 apply 里读一次的结果是四条路由永不注册。
+      // 装载期是四份子依赖：`settings`（页面策略）加 `systemPrompt` / `commands` / `timer`
+      // 三个可选服务；旧 HTTP 接口的 `webServer` 子 fiber 已随路由一起删除。
       assert.deepEqual(
         ctx.injectDeps,
         [["settings"], ["systemPrompt"], ["commands"], ["timer"]],
@@ -3061,7 +3058,7 @@ describe("host：lesson-loop 的宿主半", () => {
 
     it("条目装载失败（fiber.await 重抛）→ 迁移整条收手，不再去读规则库", async () => {
       const ctx = makeCtx({ rules: [fragmentRow("f1", "/repo/src/a.ts")] });
-      // cordis 的 Fiber.await() 在装载失败时重抛（vendor/cordis/src/fiber.ts:698-710）：
+      // cordis 的 Fiber.await() 在装载失败时重抛（vendor/cordis/src/fiber.ts）：
       // 那种情况下本条目根本不会 ACTIVE，规则库也读不出来，迁移必须直接收手而不是
       // 拿着"读不懂"的读取接口继续跑（否则每次失败装载都多刷一条日志）。
       ctx.fiber.await = () => Promise.reject(new Error("装载失败"));

@@ -1,0 +1,271 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1180" height="720" viewBox="0 0 1180 720"
+     preserveAspectRatio="xMidYMid meet" overflow="hidden"
+     xml:lang="zh-CN" role="img"
+     aria-labelledby="dsh-loop-title" aria-describedby="dsh-loop-desc"
+     font-family="Inter, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">
+
+  <title id="dsh-loop-title">DSH 插件 · 自进化回路 — 一条教训总线，一座人工维护的规则库</title>
+  <desc id="dsh-loop-desc">守卫插件将失败事件上报到 lessonLoop 总线，候选规则由人工启用，armed 规则仅注入根会话。六张卡片分别介绍共享证据总线、候选归并与晋升、人工规则生命周期、注入与常驻提醒、违规与遵守度量，以及衰减、复活与蒸馏。</desc>
+
+  <defs>
+    <linearGradient id="dsh-loop-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#13100a"/>
+      <stop offset="100%" stop-color="#0e0c09"/>
+    </linearGradient>
+
+    <linearGradient id="dsh-loop-accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f7ad31"/>
+      <stop offset="100%" stop-color="#a78bfa"/>
+    </linearGradient>
+
+    <linearGradient id="dsh-loop-top-edge" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f7ad31" stop-opacity=".55"/>
+      <stop offset="50%" stop-color="#a78bfa" stop-opacity=".55"/>
+      <stop offset="100%" stop-color="#f7ad31" stop-opacity=".55"/>
+    </linearGradient>
+
+    <linearGradient id="dsh-loop-pill-bg" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f7ad31" stop-opacity=".16"/>
+      <stop offset="100%" stop-color="#a78bfa" stop-opacity=".10"/>
+    </linearGradient>
+
+    <linearGradient id="dsh-loop-icon-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7ad31" stop-opacity=".20"/>
+      <stop offset="100%" stop-color="#c07b22" stop-opacity=".24"/>
+    </linearGradient>
+
+    <radialGradient id="dsh-loop-glow-gold">
+      <stop offset="0%" stop-color="#f7ad31" stop-opacity=".22"/>
+      <stop offset="100%" stop-color="#f7ad31" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="dsh-loop-glow-violet">
+      <stop offset="0%" stop-color="#a78bfa" stop-opacity=".14"/>
+      <stop offset="100%" stop-color="#a78bfa" stop-opacity="0"/>
+    </radialGradient>
+
+    <pattern id="dsh-loop-grid" width="34" height="34" patternUnits="userSpaceOnUse">
+      <path d="M0.5 34V0.5H34" fill="none" stroke="#ffffff" stroke-opacity=".05"/>
+    </pattern>
+
+    <symbol id="dsh-loop-ic-infinity" viewBox="0 0 24 24">
+      <path d="M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Z"/>
+      <path d="M12 12c2 2.67 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.33-6 4Z"/>
+    </symbol>
+
+    <symbol id="dsh-loop-ic-network" viewBox="0 0 24 24">
+      <rect x="2" y="16" width="6" height="6" rx="1"/>
+      <rect x="16" y="16" width="6" height="6" rx="1"/>
+      <rect x="9" y="2" width="6" height="6" rx="1"/>
+      <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3M12 12V8"/>
+    </symbol>
+
+    <symbol id="dsh-loop-ic-layers" viewBox="0 0 24 24">
+      <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/>
+      <path d="M22 12.65l-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65M22 17.65l-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/>
+    </symbol>
+
+    <symbol id="dsh-loop-ic-user-check" viewBox="0 0 24 24">
+      <circle cx="9" cy="7" r="4"/>
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 11l2 2 4-4"/>
+    </symbol>
+
+    <symbol id="dsh-loop-ic-send" viewBox="0 0 24 24">
+      <path d="M22 2l-7 20-4-9-9-4Z M22 2 11 13"/>
+    </symbol>
+
+    <symbol id="dsh-loop-ic-gauge" viewBox="0 0 24 24">
+      <path d="M3.34 19a10 10 0 1 1 17.32 0M12 14l4-4"/>
+    </symbol>
+
+    <symbol id="dsh-loop-ic-refresh" viewBox="0 0 24 24">
+      <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5"/>
+      <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/>
+    </symbol>
+
+    <!-- 卡片局部坐标：330 × 148，左右连线均接在垂直中点。 -->
+    <g id="dsh-loop-card-face">
+      <rect width="330" height="148" rx="18" fill="#ffffff" fill-opacity=".045"
+            stroke="#ffffff" stroke-opacity=".12"/>
+      <rect x="16" y="16" width="36" height="36" rx="11" fill="url(#dsh-loop-icon-bg)"
+            stroke="#f7ad31" stroke-opacity=".30"/>
+      <g fill="#f7ad31" fill-opacity=".85">
+        <circle cx="18" cy="61" r="2.2"/>
+        <circle cx="18" cy="81" r="2.2"/>
+        <circle cx="18" cy="101" r="2.2"/>
+      </g>
+    </g>
+  </defs>
+
+  <style type="text/css">
+    .dsh-loop-heading { fill: #f2f5fb; font-weight: 700; }
+    .dsh-loop-copy { fill: #d6deec; }
+    .dsh-loop-muted { fill: #aeb9cc; }
+    .dsh-loop-gold { fill: #f7ad31; }
+    .dsh-loop-mono {
+      font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+    }
+    .dsh-loop-icon {
+      fill: none; stroke: #f7ad31; stroke-width: 1.7;
+      stroke-linecap: round; stroke-linejoin: round;
+    }
+    .dsh-loop-pill {
+      fill: url(#dsh-loop-pill-bg); stroke: #f7ad31; stroke-opacity: .42;
+    }
+    .dsh-loop-pill-text {
+      fill: #f7ad31; font-weight: 600; font-size: 11.5px; text-anchor: middle;
+    }
+    .dsh-loop-wires {
+      fill: none; stroke: #f7ad31; stroke-opacity: .48; stroke-width: 1.4;
+      stroke-linecap: round; stroke-dasharray: 4 4;
+    }
+  </style>
+
+  <!-- 背景 -->
+  <g aria-hidden="true">
+    <rect width="1180" height="720" fill="url(#dsh-loop-bg)"/>
+    <circle cx="1015" cy="0" r="330" fill="url(#dsh-loop-glow-gold)"/>
+    <circle cx="0" cy="720" r="300" fill="url(#dsh-loop-glow-violet)"/>
+    <rect width="1180" height="720" fill="url(#dsh-loop-grid)"/>
+    <rect width="1180" height="3" fill="url(#dsh-loop-top-edge)"/>
+  </g>
+
+  <!-- 标题区 -->
+  <text x="56" y="48" font-size="12.5" font-weight="700" letter-spacing="1.4"
+        fill="url(#dsh-loop-accent)">DSH 插件 · 自进化回路</text>
+  <text x="56" y="86" font-size="31" class="dsh-loop-heading">一条教训总线，一座人工维护的规则库</text>
+  <text x="56" y="120" font-size="15" class="dsh-loop-muted">守卫插件上报失败事件；人工启用规则；armed 规则仅注入根会话。</text>
+
+  <rect x="948" y="42" width="108" height="30" rx="15" class="dsh-loop-pill"/>
+  <circle cx="964" cy="57" r="3.5" fill="#f7ad31"/>
+  <text x="975" y="61.5" font-size="12.5" font-weight="600" class="dsh-loop-gold">6 个能力面</text>
+  <rect x="1072" y="34" width="52" height="52" rx="16" fill="url(#dsh-loop-icon-bg)"
+        stroke="#f7ad31" stroke-opacity=".30"/>
+  <use href="#dsh-loop-ic-infinity" xlink:href="#dsh-loop-ic-infinity"
+       x="1086" y="48" width="24" height="24" class="dsh-loop-icon" aria-hidden="true"/>
+
+  <!-- 连接线：左右关于 x=590 镜像。交点由外圆半径 108 计算。 -->
+  <g class="dsh-loop-wires" aria-hidden="true">
+    <path d="M386 232C426 232 449 352 489.68 352"/>
+    <path d="M386 392H482"/>
+    <path d="M386 552C426 552 449 432 489.68 432"/>
+    <path d="M794 232C754 232 731 352 690.32 352"/>
+    <path d="M794 392H698"/>
+    <path d="M794 552C754 552 731 432 690.32 432"/>
+  </g>
+
+  <!-- 中心总线 -->
+  <circle cx="590" cy="392" r="108" fill="#ffffff" fill-opacity=".035"
+          stroke="#f7ad31" stroke-opacity=".55" stroke-width="1.2"/>
+  <circle cx="590" cy="392" r="96" fill="none" stroke="#f7ad31"
+          stroke-opacity=".24" stroke-dasharray="3 6"/>
+  <use href="#dsh-loop-ic-infinity" xlink:href="#dsh-loop-ic-infinity"
+       x="568" y="327" width="44" height="44" class="dsh-loop-icon" aria-hidden="true"/>
+  <g text-anchor="middle">
+    <text x="590" y="388" font-size="17" font-weight="700" class="dsh-loop-mono dsh-loop-gold">lessonLoop</text>
+    <text x="590" y="411" font-size="12" class="dsh-loop-mono dsh-loop-copy">ctx.get("lessonLoop")</text>
+    <text x="590" y="433" font-size="12" class="dsh-loop-copy">总线提供 6 个方法</text>
+    <text x="590" y="453" font-size="11.5" class="dsh-loop-muted">总线缺席时，仅丢失上报</text>
+  </g>
+
+  <!-- 左列 -->
+  <g transform="translate(56 158)" font-size="12.2" class="dsh-loop-copy">
+    <use href="#dsh-loop-card-face" xlink:href="#dsh-loop-card-face" aria-hidden="true"/>
+    <use href="#dsh-loop-ic-network" xlink:href="#dsh-loop-ic-network"
+         x="24.5" y="24.5" width="19" height="19" class="dsh-loop-icon" aria-hidden="true"/>
+    <text x="64" y="39" font-size="15" class="dsh-loop-heading">共享证据总线</text>
+    <text x="32" y="65">归并键 = 项目 + 类别 + 签名</text>
+    <text x="32" y="85">来源开放：内置 5 种，支持第三方来源</text>
+    <text x="32" y="105">流水追加写入同一个 SQLite 库</text>
+    <rect x="18" y="116" width="266" height="22" rx="11" class="dsh-loop-pill"/>
+    <text x="151" y="131" class="dsh-loop-pill-text">示例：<tspan class="dsh-loop-mono">report / pass / rules / stats</tspan></text>
+  </g>
+
+  <g transform="translate(56 318)" font-size="12.2" class="dsh-loop-copy">
+    <use href="#dsh-loop-card-face" xlink:href="#dsh-loop-card-face" aria-hidden="true"/>
+    <use href="#dsh-loop-ic-layers" xlink:href="#dsh-loop-ic-layers"
+         x="24.5" y="24.5" width="19" height="19" class="dsh-loop-icon" aria-hidden="true"/>
+    <text x="64" y="39" font-size="15" class="dsh-loop-heading">候选归并与晋升</text>
+    <text x="32" y="65">首次上报创建候选卡</text>
+    <text x="32" y="85">达到阈值（默认 3）仅标记为 <tspan class="dsh-loop-mono">ready</tspan></text>
+    <text x="32" y="105"><tspan class="dsh-loop-mono">/lessons-digest</tspan> 蒸馏最多 20 条候选</text>
+    <rect x="18" y="116" width="148" height="22" rx="11" class="dsh-loop-pill"/>
+    <text x="92" y="131" class="dsh-loop-pill-text">不自动进入 <tspan class="dsh-loop-mono">armed</tspan></text>
+  </g>
+
+  <g transform="translate(56 478)" font-size="12.2" class="dsh-loop-copy">
+    <use href="#dsh-loop-card-face" xlink:href="#dsh-loop-card-face" aria-hidden="true"/>
+    <use href="#dsh-loop-ic-user-check" xlink:href="#dsh-loop-ic-user-check"
+         x="24.5" y="24.5" width="19" height="19" class="dsh-loop-icon" aria-hidden="true"/>
+    <text x="64" y="39" font-size="15" class="dsh-loop-heading">人工规则生命周期</text>
+    <text x="32" y="65" class="dsh-loop-mono">arm / reject / demote / archive</text>
+    <text x="32" y="85"><tspan class="dsh-loop-mono">edit / revive / delete</tspan>（仅卡片）</text>
+    <text x="32" y="105"><tspan class="dsh-loop-mono">arm</tspan> 清零计数，写入 <tspan class="dsh-loop-mono">armedAt</tspan></text>
+    <rect x="18" y="116" width="110" height="22" rx="11" class="dsh-loop-pill"/>
+    <text x="73" y="131" class="dsh-loop-pill-text">七动作白名单</text>
+  </g>
+
+  <!-- 右列 -->
+  <g transform="translate(794 158)" font-size="12.2" class="dsh-loop-copy">
+    <use href="#dsh-loop-card-face" xlink:href="#dsh-loop-card-face" aria-hidden="true"/>
+    <use href="#dsh-loop-ic-send" xlink:href="#dsh-loop-ic-send"
+         x="24.5" y="24.5" width="19" height="19" class="dsh-loop-icon" aria-hidden="true"/>
+    <text x="64" y="39" font-size="15" class="dsh-loop-heading">注入与常驻提醒</text>
+    <text x="32" y="65">触发：根会话启动、切换目录、压缩结束</text>
+    <text x="32" y="85">仅向根会话注入；跳过子代理</text>
+    <text x="32" y="105">注入内容相同则跳过；不同则追加说明</text>
+    <rect x="18" y="116" width="236" height="22" rx="11" class="dsh-loop-pill"/>
+    <text x="136" y="131" class="dsh-loop-pill-text">全文注入；上限 <tspan class="dsh-loop-mono">maxInjectedRules</tspan></text>
+  </g>
+
+  <g transform="translate(794 318)" font-size="12.2" class="dsh-loop-copy">
+    <use href="#dsh-loop-card-face" xlink:href="#dsh-loop-card-face" aria-hidden="true"/>
+    <use href="#dsh-loop-ic-gauge" xlink:href="#dsh-loop-ic-gauge"
+         x="24.5" y="24.5" width="19" height="19" class="dsh-loop-icon" aria-hidden="true"/>
+    <text x="64" y="39" font-size="15" class="dsh-loop-heading">违规与遵守度量</text>
+    <text x="32" y="65"><tspan class="dsh-loop-mono">v = violation</tspan>；<tspan class="dsh-loop-mono">s = suppressed</tspan></text>
+    <text x="32" y="85">违规率 = <tspan class="dsh-loop-mono">v / (v + s)</tspan>；分母为 0 时未定义</text>
+    <text x="32" y="105"><tspan class="dsh-loop-mono">samples</tspan> 不计入分母</text>
+    <rect x="18" y="116" width="154" height="22" rx="11" class="dsh-loop-pill"/>
+    <text x="95" y="131" class="dsh-loop-pill-text">会话退出时按项目结算</text>
+  </g>
+
+  <g transform="translate(794 478)" font-size="12.2" class="dsh-loop-copy">
+    <use href="#dsh-loop-card-face" xlink:href="#dsh-loop-card-face" aria-hidden="true"/>
+    <use href="#dsh-loop-ic-refresh" xlink:href="#dsh-loop-ic-refresh"
+         x="24.5" y="24.5" width="19" height="19" class="dsh-loop-icon" aria-hidden="true"/>
+    <text x="64" y="39" font-size="15" class="dsh-loop-heading">衰减、复活与蒸馏</text>
+    <text x="32" y="65">复发即裁决，当场降级</text>
+    <text x="32" y="85">周期衰减默认每天一轮</text>
+    <text x="32" y="105"><tspan class="dsh-loop-mono">rejected</tspan> 达 3 次后回到 <tspan class="dsh-loop-mono">candidate</tspan></text>
+    <rect x="18" y="116" width="196" height="22" rx="11" class="dsh-loop-pill"/>
+    <text x="116" y="131" class="dsh-loop-pill-text"><tspan class="dsh-loop-mono">undeterminable</tspan> 派生不落库</text>
+  </g>
+
+  <!-- 接点在线和面板之上，避免虚线空段正好落在接合处。 -->
+  <g fill="#f7ad31" stroke="#241c12" stroke-width="1" aria-hidden="true">
+    <circle cx="386" cy="232" r="2.7"/>
+    <circle cx="386" cy="392" r="2.7"/>
+    <circle cx="386" cy="552" r="2.7"/>
+    <circle cx="794" cy="232" r="2.7"/>
+    <circle cx="794" cy="392" r="2.7"/>
+    <circle cx="794" cy="552" r="2.7"/>
+    <circle cx="489.68" cy="352" r="3.2"/>
+    <circle cx="482" cy="392" r="3.2"/>
+    <circle cx="489.68" cy="432" r="3.2"/>
+    <circle cx="690.32" cy="352" r="3.2"/>
+    <circle cx="698" cy="392" r="3.2"/>
+    <circle cx="690.32" cy="432" r="3.2"/>
+  </g>
+
+  <!-- 底部说明：分成两条，保留原有业务信息。 -->
+  <rect x="56" y="644" width="1068" height="52" rx="14" fill="#ffffff"
+        fill-opacity=".035" stroke="#ffffff" stroke-opacity=".10"/>
+  <rect x="66" y="654" width="3" height="32" rx="1.5" fill="#f7ad31"/>
+  <g font-size="13" class="dsh-loop-copy">
+    <text x="80" y="665">规则、教训流水与会话台账共用一个 SQLite 库（WAL 模式；CAS 重放上限为 3）。</text>
+    <text x="80" y="684">卡片数据面使用官方 Typert Remote 命名空间 <tspan class="dsh-loop-mono">lessonLoopRules</tspan>。</text>
+  </g>
+</svg>

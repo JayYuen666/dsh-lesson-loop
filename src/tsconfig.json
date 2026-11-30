@@ -4,7 +4,7 @@
 // （官方 --help：自动发现，非标准名才需要 --tsconfig 覆盖）。包根的 tsconfig.json 是 host 程序
 // （include 的是 host.ts / lib / test），src/** 不在它的 include 里 ⇒ 这些文件落进默认程序（lib 低于 ES2024），
 // 于是 .toSorted、Promise.withResolvers 这类 ES2023+ API 假报 TS2550，并级联出 no-unsafe-*
-// 与 no-undef（实测 zvec-grep 因此多出 34 条、ctx-observe 一处 .toSorted 带出 8 条）。
+// 与 no-undef（实测 zvec-grep 因此多出 34 条，另一处 .toSorted 再带出 8 条）。
 // 写 extends ../tsconfig.client.json 而不是自己列 include：TS 对"来自基配置的相对路径按基配置
 // 所在目录解析"，所以 include 沿用基配置那一条（本包只有 src/**/*.ts），生效范围与包根那份
 // client 程序逐字一致，声明一处、两处生效。别照抄"基配置还列了 settings/、../lib"的形状——

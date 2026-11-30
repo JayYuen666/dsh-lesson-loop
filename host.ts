@@ -23,14 +23,14 @@
 // 严禁自定义会话事件（持久化读取白名单会拒绝加载，session-rescue 同教训）——
 // 总线只走服务方法 + 插件自己的数据目录写入。
 //
-// 运行方式：dsh cordis Loader 直接 import 本 .ts（Node ≥22.18 类型剥离）。
+// 运行方式：dsh cordis Loader 直接 import 本 .ts（靠 Node 的类型剥离）。
 // 运行时值导入三枚：schemastery（宿主 fork）、@deepseek-ai/dsh-home-paths、@deepseek-ai/dsh-brand
 // （都在 peerDependencies，产物里按包名引用它们；不进 dependencies——见 test/publish-manifest.test.ts）；
 // @deepseek-ai/cordis 等宿主服务一律 type-only。
 
 import { randomUUID } from "node:crypto";
-// 0.2.1-alpha.2 设置面要求宿主 fork：只有 @deepseek-ai/schemastery 的 resolve 会把 volatile
-// 字段包成 Volatile 引用（vendor/schemastery/src/index.ts:521-533），公共
+// 当前宿主的设置面要求宿主 fork：只有 @deepseek-ai/schemastery 的 resolve 会把 volatile
+// 字段包成 Volatile 引用（vendor/schemastery 的 resolve 实现），公共
 // schemastery@3.18.0 既没有 `.volatile()`、解析出来的也仍是普通值（设置卡写进去的值读不到）。
 // 本包的 lib/rules-namespace.ts 同步换 fork：它用同一份 Schema 构造旧 `rules` 字段的
 // 形状声明（`RulesFieldSchema`），迁移读旧 patch 时靠它判定卡数组；用公共包的话
@@ -38,9 +38,9 @@ import { randomUUID } from "node:crypto";
 import Schema from "@deepseek-ai/schemastery";
 import { dshCachePath, dshPath } from "@deepseek-ai/dsh-home-paths";
 import type { Context, Events, Fiber, Volatile } from "@deepseek-ai/cordis";
-// 注入消息的 id 位是官方的 `MessageId`（带 `brand` 标记的幻影类型，installed @deepseek-ai/dsh-llm/lib/types/
-// brand.d.ts:14），唯一合法构造口是官方 `brandString`（@deepseek-ai/dsh-brand/lib/types/
-// index.d.ts:28，恒等函数）。它也是本文件的 @deepseek-ai/* 值导入之一：落在
+// 注入消息的 id 位是官方的 `MessageId`（带 `brand` 标记的幻影类型，installed @deepseek-ai/dsh-llm
+// 的 `brand` 声明），唯一合法构造口是官方 `brandString`（@deepseek-ai/dsh-brand 的 `brandString`，
+// 恒等函数）。它也是本文件的 @deepseek-ai/* 值导入之一：落在
 // peerDependencies、产物里按包名引用（只在 devDependencies 会被 rolldown 内联进 host.js；
 // 写进 dependencies 则会在消费方 profile 里物化出第二份宿主实例，两者都不行）
 // ——与 danger-guard 的 `brandNumber`、session-rescue 的 `brandString` 同一处、同一理由。
@@ -61,7 +61,16 @@ import type { SessionQueryEngine } from "@deepseek-ai/dsh-session-query";
 import type { SystemPrompt } from "@deepseek-ai/dsh-system-prompt";
 import type { TimerService } from "@deepseek-ai/cordis-plugin-timer";
 // catch 值转日志文本：直接用 shared 的 errorText。
-import { errorText } from "@jayyuen66/dsh-plugin-shared/lib/errors";
+import {
+  errorText,
+  DEFAULT_LOCALE,
+  LOCALE_SETTINGS_NAMESPACE,
+  messagesFor,
+  resolveLocalePreference,
+  claimInstance,
+  fieldOf,
+  isRecord,
+} from "@jayyuen66/dsh-plugin-shared/tool";
 import { DEFAULT_MAX_STATEMENT_CHARS, LessonStore, deriveProject } from "./lib/lesson-store.ts";
 import type {
   LessonRecord,
@@ -96,14 +105,6 @@ import type { LessonLoopMessages } from "./lib/messages.ts";
 // 这条链覆盖 lesson-loop 自己产出的全部文案，**含起草新规则卡时那份 statement 正文**
 // （模板在 lib/messages.ts，经 store 的 messages 注入口取用）。已经落库的规则正文不在
 // 这条链上——那是本条目设置段 `rules` 里的用户数据，界面语言切换绝不改写已生效的规则。
-import {
-  DEFAULT_LOCALE,
-  LOCALE_SETTINGS_NAMESPACE,
-  messagesFor,
-  resolveLocalePreference,
-} from "@jayyuen66/dsh-plugin-shared/lib/locale";
-import { claimInstance } from "@jayyuen66/dsh-plugin-shared/lib/instance-lock";
-import { fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
 
 // ── 守卫小件（泛型防御纵深，不用断言；session-rescue/client 同款）──────────
 
@@ -130,22 +131,22 @@ function hasCallableRegister(value: unknown): boolean {
 
 /**
  * `/lessons-digest` 命令服务投影：官方 `CommandRuntime`（@deepseek-ai/dsh-commands，
- * installed `lib/types/index.d.ts:80` 起是 class，`extends TypertRemoteService` + 四枚
- * private 字段 → 名义比较）的 `register` 方法子集（installed `:94`，官方
- * `Context.commands: CommandRuntime` 见同文件 `:65`）。
- * 改造前那份 descriptor 是照着官方 `CommandDefinition`（installed `:38-55`）抄出来的，有**三处**
- * 不一致（逐条按官方声明行号核对，本包的实际写法恰好都被官方容纳，故绑定后编译不报错）：
+ * installed `lib/types/index.d.ts` 起是 class，`extends TypertRemoteService` + 四枚
+ * private 字段 → 名义比较）的 `register` 方法子集（installed 同文件，官方
+ * `Context.commands: CommandRuntime` 见同文件）。
+ * 改造前那份 descriptor 是照着官方 `CommandDefinition`（installed 同文件）抄出来的，有**三处**
+ * 不一致（逐条按官方声明核对，本包的实际写法恰好都被官方容纳，故绑定后编译不报错）：
  *   1. `recordInput` 抄成**必填**，官方是 `readonly recordInput?: boolean`
- *      （`:52`，注记 "Defaults to true"）——本包传 `false`，语义不变；
+ *      （注记 "Defaults to true"）——本包传 `false`，语义不变；
  *   2. `input` 抄成 `{ hint: string }`，官方是 `CommandInputDescriptor`
- *      （`@deepseek-ai/dsh-commands/types` installed `lib/types/types.d.ts:20-31`），
+ *      （`@deepseek-ai/dsh-commands/types` installed `lib/types/types.d.ts`），
  *      除 `hint` 外还有本包不用的可选 `attachments` 旗标；
  *   3. 回显形状抄成**非判别**联合 `{ kind: "success" | "error"; text: string }`，
- *      官方 `CommandResult`（同上 installed `:33-41`）是判别联合，且 success 分支的
+ *      官方 `CommandResult`（同上 installed 同文件）是判别联合，且 success 分支的
  *      `text` 是**可选**（`readonly text?: string`）并多一枚 `sourceEventSeq?: SessionSeq`；
  *      error 分支的 `text` 才是必填。
  * 入参同理：handler 的形参抄成了 `unknown`，官方是 `CommandInvocation`
- * （installed `:19-36`：`commandId`/`agent: Agent`/`rawInput: string`/`attachments`/`signal`）。
+ * （installed 同文件：`commandId`/`agent: Agent`/`rawInput: string`/`attachments`/`signal`）。
  * 形参类型现在由官方给出，但本包**读**它仍走 `fieldOf` + `isRecord` 的 unknown 面——载荷跨
  * 进程边界，官方标必填的成员（`agent`、`rawInput`）运行时未必真在。防御分支一条没删。
  * disposer 按官方 `() => void` 收。
@@ -157,12 +158,12 @@ function isCommandsService(value: unknown): value is CommandsService {
 
 /**
  * systemPrompt 服务投影：官方 `SystemPrompt`（@deepseek-ai/dsh-system-prompt，installed
- * `lib/types/index.d.ts:237` 起是 cordis `Service` 子类 + private `layers`/`toolOrder`
- * → 名义比较）的 `section` 方法子集（installed `:250`）。载荷即官方 `PromptSection`
- * （installed `:47-70`）：`name`/`order` 必填，`text` 允许静态串**或**每次拼装以
- * `AssembleContext`（installed `:37-45`）求值的 provider——改造前把 provider 的入参抄成了
+ * `lib/types/index.d.ts` 起是 cordis `Service` 子类 + private `layers`/`toolOrder`
+ * → 名义比较）的 `section` 方法子集（installed 同文件）。载荷即官方 `PromptSection`
+ * （installed 同文件）：`name`/`order` 必填，`text` 允许静态串**或**每次拼装以
+ * `AssembleContext`（installed 同文件）求值的 provider——改造前把 provider 的入参抄成了
  * `unknown`，那是加宽后的假类型；官方还多两枚本包不用的可选旗标 `interpolate`/`complete`。
- * 返回是官方承诺的 "the exact Cordis effect disposer" `() => void`（installed `:248-250`）。
+ * 返回是官方承诺的 "the exact Cordis effect disposer" `() => void`（installed 同文件）。
  */
 type SystemPromptService = Pick<SystemPrompt, "section">;
 function isSystemPromptService(value: unknown): value is SystemPromptService {
@@ -175,8 +176,8 @@ function isSystemPromptService(value: unknown): value is SystemPromptService {
 
 /**
  * timer 服务投影：官方 `TimerService`（@deepseek-ai/cordis-plugin-timer，installed
- * `lib/types/index.d.ts:11` 起是 cordis `Service` 子类 + private `_schedule` → 名义比较）
- * 的 `timeout` 方法子集（installed `:18-19`）。官方 `timeout` 是**重载**
+ * `lib/types/index.d.ts` 起是 cordis `Service` 子类 + private `_schedule` → 名义比较）
+ * 的 `timeout` 方法子集（installed 同文件）。官方 `timeout` 是**重载**
  * （`timeout(callback, delay): () => void` / `timeout(delay): Promise<void>`），`Pick<>`
  * 两枚重载都保留，故本包的两参调用拿到的仍是取消函数。本地投影改名 `TimerFace`：官方导出
  * 名 `TimerService` 已被上面的 type import 占用（zvec-grep 同款退避）。
@@ -192,13 +193,13 @@ function isTimerService(value: unknown): value is TimerFace {
 
 /**
  * 会话事件流的官方读取接口：`ctx.sessionQuery`（installed @deepseek-ai/dsh-session-query/
- * lib/types/index.d.ts:23-27 把它增强进 `Context`）的 `observeSession` 方法子集投影
- * （同文件 :47 —— `observeSession(sessionId: SessionId, options?): Promise<SessionObservation>`）。
+ * lib/types/index.d.ts 把它增强进 `Context`）的 `observeSession` 方法子集投影
+ * （同文件 —— `observeSession(sessionId: SessionId, options?): Promise<SessionObservation>`）。
  * 本包只取这一位：`SessionObservation.events` 就是"该会话此刻的不可变事件切片"
- * （installed lib/types/observation.d.ts:15-19），替代已被官方标 `@deprecated` 的
- * `Session.snapshotEvents`（@deepseek-ai/dsh-session/lib/types/index.d.ts:218-224，
+ * （installed lib/types/observation.d.ts），替代已被官方标 `@deprecated` 的
+ * `Session.snapshotEvents`（@deepseek-ai/dsh-session/lib/types/index.d.ts，
  * "new calls are prohibited"）。`SessionQueryEngine` 是 cordis `Service` 子类
- * （:35 起 + private 字段 → 名义比较），故只 `Pick`，不取整类。
+ * （同文件 + private 字段 → 名义比较），故只 `Pick`，不取整类。
  */
 type SessionQueryFace = Pick<SessionQueryEngine, "observeSession">;
 
@@ -248,7 +249,7 @@ function isSessionLike(value: unknown): value is SessionLike {
 
 /**
  * 宿主 ctx 结构契约守卫（apply 把 Context 收窄为 HostCtx，不写断言）。
- * 核验的是 0.2.1-alpha.2 的实际调用形态：`effect`/`on` 接线、`inject` + `fiber` 挂页面策略、
+ * 核验的是当前宿主实际调用形态：`effect`/`on` 接线、`inject` + `fiber` 挂页面策略、
  * `settings.describe` 做跨命名空间读与规则库读，以及 `fiber.await()`（装载期迁移必须
  * 等本条目 ACTIVE 才能读到规则库，见 startBootMigrations）。缺任一项一律急停——带着
  * 半截宿主服务在首个回合才崩，会退化成一条 kind:error 的 turn 直接甩给用户。
@@ -288,7 +289,7 @@ export type SettingsProvider = Pick<SettingsForms, "describe">;
  */
 interface InjectedCtx {
   /** 只投影页面策略那一位，签名整体取官方成员：自己抄成 `owner?: unknown` 比官方
-   *  （`configure(presentation, owner?: Fiber)`，dsh-settings index.d.ts:80-82）更松，
+   *  （`configure(presentation, owner?: Fiber)`，dsh-settings index.d.ts）更松，
    *  owner 传错东西编译期抓不到。 */
   settings: Pick<SettingsForms, "configure">;
   /** 服务就绪回调里对三个可选服务只做守卫收窄，函数签名上各自另有 isXxx判据。 */
@@ -297,7 +298,7 @@ interface InjectedCtx {
   timer: unknown;
   effect: (factory: () => (() => void | Promise<void>) | undefined, label?: string) => void;
   /** 子上下文上的事件监听：listener 归**这条 inject 子 fiber** 所有
-   *  （vendor/cordis/src/events.ts:296-315 与 `Fiber["on"]` 的 `@returns a disposer`），
+   *  （vendor/cordis/src/events.ts 与 `Fiber["on"]` 的 `@returns a disposer`），
    *  随它重建一起撤掉。把它当成"和 svc.on 一样"挂到父 ctx 上，effect 工厂重跑就会留下
    *  一条指向旧闭包的监听（旧 sp / 旧的 disposeSection）。只声明本包用到的那一枚事件；
    *  返回域直接写 `() => void`（官方就是这条），不要用 HostCtx.on 的 `unknown`——
@@ -305,7 +306,7 @@ interface InjectedCtx {
   on: (event: "settings/document-updated", listener: (ns: unknown) => void) => () => void;
 }
 
-/** 逐字段解析后的设置快照（0.1.6 那份 `scope.get()` 的等价物，改从 volatile 引用现读）。 */
+/** 逐字段解析后的设置快照（早期 `scope.get()` 的等价物，改从 volatile 引用现读）。 */
 interface ResolvedSettings {
   enabled: boolean;
   reportEnabled: boolean;
@@ -332,27 +333,27 @@ interface ResolvedSettings {
 type SettingsOf = () => ResolvedSettings;
 
 /** timer 的取消句柄：官方 `TimerService.setTimeout` 的返回（installed
- *  `@deepseek-ai/cordis-plugin-timer/lib/types/index.d.ts:14`，单签名
+ *  `@deepseek-ai/cordis-plugin-timer/lib/types/index.d.ts`，单签名
  *  `setTimeout(callback: () => void, delay: number): () => void`）。
  *  ⚠ 为什么从 `setTimeout` 而不是从本包真正调的 `timeout` 上取：`timeout` 是**重载**
- *  （installed `:18-19`），`ReturnType<TimerService["timeout"]>` 只会命中**最后一枚**签名
+ *  （installed 同文件），`ReturnType<TimerService["timeout"]>` 只会命中**最后一枚**签名
  *  `timeout(delay): Promise<void>` —— 实测报
  *  `error TS2322: Type '() => void' is not assignable to type 'Promise<void>'`（两处赋值）
  *  加 `error TS2349: This expression is not callable`。改写成
  *  `TimerFace extends (callback, delay) => infer R ? R : never` 也取不到：条件类型对重载
  *  函数只做可分配性判定、不逐签名 infer，实测整个 `TimerDisposer` 收成 `never`
  *  （`TimerDisposer | undefined` 塌成 `undefined`，`last?.()` 报
- *  `Type 'never' has no call signatures`）。两枚成员在官方声明里同签名同返回（`:14` 与
- *  `:18` 的取消函数一致，`:13` 的注记本身就写着 "use `ctx.timeout()` instead"），
+ *  `Type 'never' has no call signatures`）。两枚成员在官方声明里同签名同返回（同一文件
+ *  的取消函数一致，注记本身就写着 "use `ctx.timeout()` instead"），
  *  故这里取的是同一个官方事实，而不是本地重述 `() => void`。 */
 type TimerDisposer = ReturnType<TimerService["setTimeout"]>;
 
 /**
  * 归因读的那两位 = **官方 `Session` 的键名投影**（installed @deepseek-ai/dsh-session/
- * lib/types/index.d.ts：`get id(): SessionId` :154、`readonly header: SessionHeader` :150）。
- * 值域不取整类：`Session` 带 private 字段（:135-139）→ TS 按名义比较，本包的替身会话永远
+ * lib/types/index.d.ts：`get id(): SessionId`、`readonly header: SessionHeader`）。
+ * 值域不取整类：`Session` 带 private 字段 → TS 按名义比较，本包的替身会话永远
  * 满足不了；`header` 又只读本包判定"是不是子代理会话"用到的三位
- * （installed @deepseek-ai/dsh-llm 域外、dsh-session/lib/types/types.d.ts:69/:81/:87
+ * （installed @deepseek-ai/dsh-llm 域外、dsh-session/lib/types/types.d.ts
  *  的 `cwd`/`origin`/`delegationDepth`，官方三者本来就都可缺）。键名一处都不重述。
  */
 interface AgentSessionView {
@@ -360,10 +361,10 @@ interface AgentSessionView {
   readonly header?: Partial<Pick<SessionHeader, "cwd" | "delegationDepth" | "origin">>;
   /**
    * 当前模型可见面（官方 `Session.surface`，installed @deepseek-ai/dsh-session/lib/types/
-   * surface.d.ts:252-259：`nodes` 是"当前面上按模型可见序排的事件 seq 表"）。
+   * surface.d.ts：`nodes` 是"当前面上按模型可见序排的事件 seq 表"）。
    * 只读 `nodes` 这一串：判断本包上次注入的那条 `user/message` 还在不在面上——压缩会把
    * 一段消息折进摘要（surface 的 `replace` 操作，packages/compaction/compaction-basic/src/
-   * region.ts:111-112 与 :351 的保留区只护 surface 头部的 `system/message`），被折掉的
+   * region.ts 的保留区只护 surface 头部的 `system/message`），被折掉的
    * seq 因此离开 `nodes`。投影成可选：会话对象跨边界递来时未必带这个 getter。
    */
   readonly surface?: Pick<SessionSurface, "nodes">;
@@ -371,15 +372,15 @@ interface AgentSessionView {
 
 /**
  * agent/created 载荷里的 agent = 官方 `Agent` 的本包读取投影。
- * `Agent` 是 interface（installed @deepseek-ai/dsh-agent/lib/types/types.d.ts:11 只声明
- * `id`，成员由 lib/types/runtime-types.d.ts:138-192 的官方增强交出：`session` :143、
- * `inject` :…、`status` :147…），不带私有字段，但整体类型远多于本包所需，故按 `Pick` 只取
+ * `Agent` 是 interface（installed @deepseek-ai/dsh-agent/lib/types/types.d.ts 只声明
+ * `id`，成员由 lib/types/runtime-types.d.ts 的官方增强交出：`session`、
+ * `inject`、`status`），不带私有字段，但整体类型远多于本包所需，故按 `Pick` 只取
  * `inject` 一位——**签名不再本地重述**。改造前写的是 `inject?: (message: unknown) => void`：
  * `unknown` 什么都收，官方给 `UserMessage` 加必填位时本包静默漏填（正是此前迁移在别处
  * 抓到的那类缺陷），现在载荷由官方 `UserMessage` 约束，`id` 走 `brandString<MessageId>`、
  * `source.kind` 走 lib/prompt.ts 里那条 producer 声明。
  * `session` 一位只能投影（见 {@link AgentSessionView} 的理由）：官方 `Agent.session` 是
- * **必选**的 `Session` 类（runtime-types.d.ts:143），跨进程递来的会话是否具备某位只能
+ * **必选**的 `Session` 类（runtime-types.d.ts），跨进程递来的会话是否具备某位只能
  * 运行时判（下面 `if (!isSessionLike(sessionRaw))` 与 header 的 typeof 守卫照旧留着）。
  * `inject` 留可选同样是边界规则而非宿主判决：官方那一位在 `Agent` 面上必选，
  * 但本包拿到的 agent 可能是测试替身或半装配对象（`typeof agent.inject !== "function"`
@@ -391,7 +392,7 @@ interface StartAgent extends Partial<Pick<Agent, "inject">> {
 
 /**
  * `agent/created` 载荷的本包视图：除 `agent` 一位外**全部成员直接索引官方事件表**
- * （installed @deepseek-ai/dsh-agent/lib/types/runtime-types.d.ts:227-231 交出
+ * （installed @deepseek-ai/dsh-agent/lib/types/runtime-types.d.ts 交出
  * `{ agent: Agent; source: SessionStartSource; signal?: AbortSignal }`），于是官方给这枚
  * 载荷加/改成员时本包与下面那条 listener 一起报错，而不是静默漏填。
  * `agent` 位换成 {@link StartAgent} 投影的理由写在那儿（整枚 `Agent` 会把 `session` 的
@@ -411,12 +412,12 @@ type SessionEventListener = (
 
 interface HostCtx {
   settings: SettingsProvider;
-  /** 读取服务的类型取官方 `Context["get"]`（installed @deepseek-ai/cordis/lib/types/reflect.d.ts:14
+  /** 读取服务的类型取官方 `Context["get"]`（installed @deepseek-ai/cordis/lib/types/reflect.d.ts
    *  `get<K extends string & keyof this>(name: K, strict?: boolean): undefined | this[K]`）：
    *  本包读的 `commands` / `llm` / `agentDefaultModel` / `systemPrompt` / `sessionQuery` **全部**
-   *  是官方声明进 `Context` 的名字（installed @deepseek-ai/dsh-commands/lib/types/index.d.ts:65、
-   *  @deepseek-ai/dsh-llm/lib/types/index.d.ts:29-31、
-   *  @deepseek-ai/dsh-agent-default-model/lib/types/index.d.ts:6-8、
+   *  是官方声明进 `Context` 的名字（installed @deepseek-ai/dsh-commands/lib/types/index.d.ts、
+   *  @deepseek-ai/dsh-llm/lib/types/index.d.ts、
+   *  @deepseek-ai/dsh-agent-default-model/lib/types/index.d.ts、
    *  @deepseek-ai/dsh-system-prompt 同名增强、@deepseek-ai/dsh-session-query 同名增强），
    *  故走泛型分支拿到 `undefined | 官方服务类`，
    *  一条都不落进 `get(name: string): any` 兜底分支（cordis 的 lib/types/reflect.d.ts 里 Context 增强的 get）。
@@ -426,11 +427,10 @@ interface HostCtx {
    *  返回 `undefined` 是官方语义（"or `undefined` when not (yet) provided"）：精简 profile
    *  确实交不出某些服务，各调用点下面的形状守卫照旧。 */
   get?: Context["get"];
-  /** 服务供给的类型取官方 `Context["provide"]`（installed reflect.d.ts:41-43，两枚重载）。
+  /** 服务供给的类型取官方 `Context["provide"]`（installed reflect.d.ts，两枚重载）。
    *  本包 provide 的名字 `lessonLoop` 是本仓 sibling 插件自有的服务名（宿主安装里检索为
    *  0 命中），故它落在官方 `provide(name: string, value?: any): () => void` 那枚兜底分支上——
-   *  这是**官方给出的**读不到声明名时的规则，disposer 仍由官方签名交出（:43 `() => void`），
-   *  本地不再重述。 */
+   *  这是**官方给出的**读不到声明名时的规则，disposer 仍由官方签名交出，本地不再重述。 */
   provide?: Context["provide"];
   /** 注册口（单实例锁要用）。可选：本包其余部分从不碰它，缺了就是「能力缺席」，
    *  锁按放行处理（见 shared 的 lib/instance-lock 头注释）。取值时**直接交对象本身**，
@@ -442,19 +442,19 @@ interface HostCtx {
   /** 挂页面策略用：`configure` 的 owner 必须显式传本插件 fiber（见 apply）。 */
   inject: (deps: readonly string[], callback: (child: InjectedCtx) => void) => unknown;
   /** 本插件 fiber：隐式注册后插件侧不再持有 scope，页面策略只认它。类型即官方
-   *  `SettingsForms.configure(presentation, owner?: Fiber)`（installed index.d.ts:80）的那位
+   *  `SettingsForms.configure(presentation, owner?: Fiber)`（installed index.d.ts）的那位
    *  `Fiber`；旧代码写 `unknown` 是为了把任何东西塞进 owner，官方面交回来后受约束。 */
   fiber: Fiber;
   /** 官方效应面（`Context extends Pick<Fiber, 'effect'>`，installed
-   *  @deepseek-ai/cordis/lib/types/fiber.d.ts:8）：本地不再重述工厂签名。⚠ 官方返回域
-   *  （`SyncEffect`/`Effect`，:49-51）**不收 `undefined`**——见 NOOP_DISPOSER。 */
+   *  @deepseek-ai/cordis/lib/types/fiber.d.ts）：本地不再重述工厂签名。⚠ 官方返回域
+   *  （`SyncEffect`/`Effect`）**不收 `undefined`**——见 NOOP_DISPOSER。 */
   effect: Context["effect"];
   /** 事件接线的类型：两枚事件名与载荷都由官方事件表交出（`Parameters<Events[…]>[0]`），
    *  本地不重述签名。`session/disposed` 的载荷就此是官方 `Session`（installed
-   *  @deepseek-ai/dsh-session/lib/types/index.d.ts:50）；本包只读它的 `id`，那道
+   *  @deepseek-ai/dsh-session/lib/types/index.d.ts）；本包只读它的 `id`，那道
    *  `stringIdOf`/`isRecord` 守卫照旧（官方类型说的是宿主的承诺，交付由守卫负责）。
    *  ⚠ 不换 `Context["on"]`：那是全仓延后项（泛型 `on<K extends keyof Events>` 会重写每一枚
-   *  监听器签名，ctx-observe 的 host.ts 记着同一条理由）。按重载逐枚点名，
+   *  监听器签名，同类插件的 host 记着同一条理由）。按重载逐枚点名，
    *  新增事件时加一条签名即可，不必把整张事件表拖进来。 */
   on: ((
     event: "session/disposed",
@@ -465,7 +465,7 @@ interface HostCtx {
       listener: (payload: AgentCreatedPayload) => void | Promise<void>,
     ) => unknown) &
     /**
-     * 会话日志每条追加事件的派发（`packages/core/session/src/index.ts:85` 声明
+     * 会话日志每条追加事件的派发（`packages/core/session/src/index.ts` 声明
      * `(session: Session, event: SessionEvent)`，`@mode emit`）。本包只认两种载荷：
      * `workspace-root/change`（当前工作目录变了，归因桶随之变）与 `compaction/end`
      * （压缩可能把本包注入的摘要折进摘要块，需要补回）。形状照旧由官方事件表交出，
@@ -479,7 +479,7 @@ interface HostCtx {
 
 /**
  * 行级配置（组合包层/用户层行的 `config:`），由 cordis 按导出的 `Config` schema 校验并
- * 逐字段填 `.default()` 后传入 apply。0.2.1-alpha.2 里注册是**隐式**的：命名空间 = profile 条目 id
+ * 逐字段填 `.default()` 后传入 apply。当前宿主里注册是**隐式**的：命名空间 = profile 条目 id
  * （`lesson-loop`，见 cordis.patch.yml），可编辑字段由 schema 上的 `.volatile()` 声明，
  * 插件侧不再有 `settings.register`，也没有它那一层 `base` 底座——原 BUILTIN_BASE 逐字段
  * 落成下面的 `.default(...)`，单一来源。volatile 字段以 Volatile 引用形态交进来，
@@ -532,14 +532,14 @@ export interface Config {
 }
 
 /** 设置命名空间与 loader 行 config 共用同一 schema（唯一来源，防漂移）。
- *  值名退避为 configSchema：避免与同名 interface Config 触发 no-redeclare（ctx-observe
+ *  值名退避为 configSchema：避免与同名 interface Config 触发 no-redeclare（同类插件
  *  同款），外部仍以 `Config` 名导入（export as）——cordis registry 读的就是入口键
- *  `Config`（vendor/cordis/src/registry.ts:104 `Plugin.Base.Config`，装载时
+ *  `Config`（vendor/cordis/src/registry.ts 的 `Plugin.Base.Config`，装载时
  *  fiber._resolveConfig → resolveConfig 校验；此前本包写成 `ConfigSchema` 键，
  *  registry 取不到，本包的行 config 校验从未真正跑过）。
  *  可编辑字段**全部** `.volatile()`（两枚部署值刻意不标，见下）：没有任何 volatile 字段的条目会被宿主 describe() 整条
- *  跳过（packages/settings/settings/src/index.ts:308-309），写入则抛
- *  `has no volatile fields`（:386）——开关与规则库因此都是"从 schema 反推"的，漏标一项
+ *  跳过（packages/settings/settings/src/index.ts），写入则抛
+ *  `has no volatile fields`（同文件）——开关与规则库因此都是"从 schema 反推"的，漏标一项
  *  不会报错，只会让那一项从设置卡上静默消失（test/host.test.ts 拿宿主同一个判据钉住）。 */
 /** 周期衰减的默认武装间隔（真值由 entry config `decayIntervalMs` 交进来，
  *  这里只剩 schema `.default()` 的单一来源）。一天一轮：衰减是统计规则的整理活，
@@ -639,7 +639,7 @@ function legacyRulesFromConfig(config: Config): RulesRepository {
   return createRulesRepository(surface);
 }
 
-/** 会话台账容量上限（ctx-observe 同款纪律：防长驻进程无界）。 */
+/** 会话台账容量上限（同类实现的纪律：防长驻进程无界）。 */
 const WATCH_MAX_SESSIONS = 200;
 
 /** 会话台账里**一个项目桶**：同一场会话可能在多个项目里留下记录（进入工作树、
@@ -693,7 +693,7 @@ function isArrayDelivery(value: unknown): boolean {
  * 逐条对齐）：
  *  1. `sessionQuery` 未装配（非该 profile / 精简 bundle）——`get` 交回 undefined，
  *     官方语义即"or `undefined` when not (yet) provided"（installed
- *     @deepseek-ai/cordis/lib/types/reflect.d.ts:12）。
+ *     @deepseek-ai/cordis/lib/types/reflect.d.ts）。
  *  2. 拿不到 `SessionId`：本包的 {@link SessionLike} 只借官方键名、值域按边界收窄
  *     （`id?: Session["id"]`），递来的对象完全可能没有 id 或不是字符串。旧写法不需要这一步
  *     （它直接读对象上的方法），换成按 sessionId 查询后，这道理所应当是一道守卫。
@@ -723,7 +723,7 @@ async function observeSessionEvents(
       projectionMode: "none",
     });
     // 交付判据只当**布尔**用，不经 `Array.isArray` 收窄：那条守卫会把官方
-    // `readonly SessionEvent[]`（installed dsh-session-query/lib/types/observation.d.ts:19）
+    // `readonly SessionEvent[]`（installed dsh-session-query/lib/types/observation.d.ts）
     // 塌成 `any[]`，类型信息当场作废并让返回值变成 unsafe return。数组性由这个不收窄的
     // 判据挡住，返回的仍是官方形状。
     if (!isArrayDelivery(observation.events)) {
@@ -745,8 +745,8 @@ async function observeSessionEvents(
 
 /**
  * 会话**当前**工作目录：`header.cwd` 只是"原始项目目录"，宿主自己的投影
- * `WorkingDirectoryService` 以它作 init（packages/session/working-directory/src/index.ts:105-110），
- * 此后只认 `workspace-root/change` 的 cwd（同文件 :112 的 `apply` 只认这一条；`working-directory/change`
+ * `WorkingDirectoryService` 以它作 init（packages/session/working-directory/src/index.ts），
+ * 此后只认 `workspace-root/change` 的 cwd（同文件的 `apply` 只认这一条；`working-directory/change`
  * 已无写入方，注释标了 `@deprecated`）。这里按同一顺序折叠一遍，注入/蒸馏/清算因此与
  * 宿主的"当前目录"逐条同源，而不是与"会话在哪个项目里创建"同源。
  *
@@ -803,7 +803,7 @@ function ownedDigestText(messageRaw: unknown): string | undefined {
 
 /**
  * 对账本包上一次注入：与宿主自己的动态上下文投影同一套读法
- * （packages/core/agent-loop/src/runtime-context.ts:44-56：扫历史找自己那条、拿
+ * （packages/core/agent-loop/src/runtime-context.ts：扫历史找自己那条、拿
  * `session.surface.nodes` 判它还在不在面上）。
  *
  * 两类状态必须分开，否则 resume 与压缩会被混成一件事故：
@@ -1390,11 +1390,11 @@ function bucketOf(
  *  1. resume 时 `agent/created` 照发（source='resume'），已提交的注入作为 `user/message`
  *     留在日志里，于是同一段摘要被注入第二遍；
  *  2. 压缩把那条 `user/message` 折进摘要（compaction 的保留区只护 surface 头部的
- *     `system/message`，packages/compaction/compaction-basic/src/region.ts:111-112 与 :351），
+ *     `system/message`，packages/compaction/compaction-basic/src/region.ts），
  *     而本包没有压缩后的补回路径，规则从上下文里消失；
  *  3. 进工作树后 `header.cwd` 仍是原始项目，注入的仍是原项目的规则桶。
  *
- * 解法照宿主自己的动态上下文投影（packages/core/agent-loop/src/runtime-context.ts:44-56）：
+ * 解法照宿主自己的动态上下文投影（packages/core/agent-loop/src/runtime-context.ts）：
  * 扫历史找自己那条、拿 `session.surface.nodes` 判它还在不在面上、内容相同就不再发。
  * 三个触发点（`agent/created`、`workspace-root/change`、`compaction/end`）走同一个函数，
  * 因此彼此幂等。
@@ -1418,7 +1418,7 @@ async function ensureInjection(runtime: ApplyRuntime, agent: StartAgent): Promis
       bucketOf(runtime, sid, deriveProject(header?.cwd));
       return;
     }
-    // 根会话判定（ctx-observe isRootSession 同款：delegationDepth>0 或 origin==='subagent' 非根）。
+    // 根会话判定（同类 isRootSession 同款：delegationDepth>0 或 origin==='subagent' 非根）。
     if (
       header &&
       ((typeof header.delegationDepth === "number" && header.delegationDepth > 0) ||
@@ -1500,7 +1500,7 @@ async function ensureInjection(runtime: ApplyRuntime, agent: StartAgent): Promis
  * 判重）。
  *
  * 交回 Promise：`agent/created` 的监听器返回它，宿主是 `await ctx.serial(...)` 派发
- * （packages/core/agent/src/index.ts:562-582），因此注入仍发生在首个回合之前。
+ * （packages/core/agent/src/index.ts），因此注入仍发生在首个回合之前。
  */
 async function queueInjection(
   runtime: ApplyRuntime,
@@ -1597,7 +1597,7 @@ interface ApplyRuntime {
 }
 
 /** 页面策略声明：本包自带卡片，别让宿主再生成一份自动表单页。
- *  0.2.1-alpha.2 里注册是**隐式**的（命名空间 = profile 条目 id，见 cordis.patch.yml），可编辑
+ *  当前宿主里注册是**隐式**的（命名空间 = profile 条目 id，见 cordis.patch.yml），可编辑
  *  字段由 schema 的 `.volatile()` 交出，插件侧不再有 `settings.register`；只剩这一位要
  *  声明。owner 必须显式传本插件 fiber（缺省是 settings 服务自己的 fiber，传错等于给别人的
  *  页面定策略），且经 child.effect 挂载以便随注入子上下文回收——宿主 dsh-client-locale
@@ -1707,12 +1707,12 @@ function buildLessonStore(
  *  （先收签名碎片、再重算 project 键），两个 helper 各自 catch，故链上不会 reject。
  *
  *  ⚠ 必须先 `fiber.await()` 等本条目 settle 再读规则库：真实 `settings.describe()` 只投影
- *  `entry.fiber.state === ACTIVE` 的条目（packages/settings/settings/src/index.ts:305-306），
+ *  `entry.fiber.state === ACTIVE` 的条目（packages/settings/settings/src/index.ts），
  *  而 apply 跑在自己那条 fiber 变 ACTIVE **之前**（vendor/cordis/src/fiber.ts 的状态机：`_execute`
  *  结算后才 `_updateState`）。在 apply 里同步读的后果不是报错而是**静默地什么也没做**：describe()
  *  投不出本条目 → 端口判 unusable（lib/rules-namespace.ts 的 load）→ commit 不写
  *  （lib/lesson-store.ts 的 commit）→ 存量碎片永不归并、project 键永不归一，而日志一声不响。
- *  `fiber.await()` 等的正是这条边界（vendor/cordis/src/fiber.ts:698-710，装载错误会在这
+ *  `fiber.await()` 等的正是这条边界（vendor/cordis/src/fiber.ts，装载错误会在这
  *  里重抛，故失败装载直接收手——那种情况下本条目根本没有规则库可迁）。 */
 function startBootMigrations(
   svc: HostCtx,
@@ -1746,7 +1746,7 @@ function startBootMigrations(
 
 /** 会话台账 + 它的容量修剪。
  *  sessionId → {buckets, project}：会话内复发/遵守记录下来，session/disposed 时每个项目桶
- *  各自清算 suppressed 与 exposure。容量纪律同 ctx-observe（超 200 丢最旧，防长驻进程无界）。 */
+ *  各自清算 suppressed 与 exposure。容量纪律同前（超 200 丢最旧，防长驻进程无界）。 */
 function createSessionWatch(): {
   sessionWatch: SessionWatch;
   pruneWatch: () => void;
@@ -2037,7 +2037,7 @@ async function onAgentCreated(
     return;
   }
   // 注入与预种台账是同一步（见 ensureInjection）。宿主是 `await ctx.serial(...)` 派发
-  // `agent/created`（packages/core/agent/src/index.ts:562-582），监听器交回的 Promise 会被等，
+  // `agent/created`（packages/core/agent/src/index.ts），监听器交回的 Promise 会被等，
   // 因此注入仍发生在首回合之前。
   await queueInjection(
     runtime,
@@ -2108,11 +2108,10 @@ function onDisposedSession(runtime: ApplyRuntime, sessionRaw: unknown): void {
 /**
  * 会话日志追加事件里的两处"归因/可见面变了"：
  *  - `workspace-root/change`：当前工作目录变了（宿主 `WorkingDirectoryService.set` 写的
- *    就是这条，packages/session/working-directory/src/index.ts:112），归因桶随之变，
+ *    就是这条，packages/session/working-directory/src/index.ts），归因桶随之变，
  *    要按新桶重新注入；
  *  - `compaction/end`：压缩可能把本包注入的 `user/message` 折进摘要（保留区只护 surface
- *    头部的 `system/message`，packages/compaction/compaction-basic/src/region.ts:111-112
- *    与 :351），补回一份。
+ *    头部的 `system/message`，packages/compaction/compaction-basic/src/region.ts），补回一份。
  *  Agent 面从官方 `ctx.agents`（`AgentRegistry.get(id)`，packages/core/agent/src/index.ts:
  *  591-593）取活的那个：事件载荷只给 Session，而 `inject` 只在 Agent 上。
  */
@@ -2154,14 +2153,14 @@ function wireSessionEvents(runtime: ApplyRuntime): void {
 /** 常驻 systemPrompt 段（项目无关；timer/commands 皆可选读）。
  *  开关用动态 text 而不是「注册时读一次」：section 注册在 effect 里只跑一次，
  *  读一次的写法要让设置卡改动生效必须重启。**空 text 的段不会进提示词**（`renderPrompt`
- *  仍按 `text.length > 0` 过滤，packages/core/system-prompt/src/index.ts:341-357），所以
+ *  仍按 `text.length > 0` 过滤，packages/core/system-prompt/src/index.ts），所以
  *  关闭时返回空串即完全不参与拼装。旧注释把出处写成 `:283` 与"被 core 丢掉"，行号与
  *  语义都已过时，这次一并改正。
  *
  *  `replacement` / `retirement` 两枚**必须由本包给**：0.2.2-rc.5 起的增量装配在段文本
  *  变化（含变空、含语言切换）时向会话追加一条 `system/message` 说明，缺省文案是写死节名的
- *  英文句（packages/core/system-prompt/src/index.ts:93-104 与 :734-745、
- *  admission.ts:117-148）。界面语言是中文时这条通知会以英文出现，故两枚都从消息表取，
+ *  英文句（packages/core/system-prompt/src/index.ts、
+ *  admission.ts）。界面语言是中文时这条通知会以英文出现，故两枚都从消息表取，
  *  并在语言偏好变化时**重新注册**（只有注册时读到的两枚会随注册一起被会话捕获）。 */
 function registerPromptSection(runtime: ApplyRuntime): void {
   const { svc, settingsOf, localeMessages } = runtime;
@@ -2196,7 +2195,7 @@ function registerPromptSection(runtime: ApplyRuntime): void {
       // 缓存失效在前，故这里读到的已是新语言。
       //
       // 挂在 `child` 上而不是 `svc` 上，并把 disposer 一并交回 effect：`ctx.on` 的
-      // listener 归**注册它的那个 fiber** 所有（vendor/cordis/src/events.ts:296-315），
+      // listener 归**注册它的那个 fiber** 所有（vendor/cordis/src/events.ts），
       // 挂在父 svc 上时它只随整棵插件树销毁才消失——而 effect 工厂在这条 inject 子 fiber
       // 重建时会再跑一遍，旧闭包持有旧的 `sp` 与旧的 `disposeSection`，于是同一个事件
       // 被 N 份旧监听处理（每份都对着已撤下的段重注册）。
@@ -2321,7 +2320,7 @@ export function apply(ctx: Context, config: Config): void {
   // host 侧一切文案随官方 locale 偏好走：用户在「设置 → 常规」改语言后，下一条回显/注入
   // 就是新语言（不重启、不另开本包自己的 locale 设置项）。起草新规则卡的 statement 正文
   // 也在这条链上；条目 `rules` 里**已落库**的正文是用户数据，永不因语言切换被改写。
-  // 跨命名空间读在 0.2.1-alpha.2 只有 describe() 一条路（未装 client-locale / 那条没有 volatile
+  // 跨命名空间读在当前宿主只有 describe() 一条路（未装 client-locale / 那条没有 volatile
   // 字段 → 宿主不投影它 → undefined → 中文默认）。返回值域按 `readonly unknown[]` 收，
   // 故字段一律经 `fieldOf` 从 unknown 读——与规则库那条链同一种做法：「读到了东西」不等于
   // 「读得懂」，读不懂就退中文默认，绝不按声明猜。
@@ -2413,7 +2412,7 @@ export function apply(ctx: Context, config: Config): void {
   // WAL 的 -shm 映射，插件热重载/卸载不关掉就一直留在库里（旧连接的读快照拖住新实例的写，
   // 卸载后句柄也漏）。但关连接必须发生在清算**之后**——反过来的话最后一次清算会对着已关闭
   // 的库写，每笔都被 `rules write refused: database is closed` 拒掉，度量直接丢。
-  // 两条独立 effect 的先后要靠 cordis 的逆序 dispose 保证（vendor/cordis/src/fiber.ts:459），
+  // 两条独立 effect 的先后要靠 cordis 的逆序 dispose 保证（vendor/cordis/src/fiber.ts），
   // 那是真的，可它只在 fiber 卸载那一条路径上成立：任何直接调用释放器的地方（测试、
   // 手工拆纤）都拿不到这个保证。放进同一条释放器里用 `finally` 收尾，顺序就与调用方无关。
   svc.effect(() => {
@@ -2443,7 +2442,7 @@ export function apply(ctx: Context, config: Config): void {
   // （timer 可选读；缺失退化为主管人工）。
   registerDecayTimer(runtime);
 
-  // 设置卡的规则读取接口（官方 Typert Remote）：构造即注册到本插件 fiber 上，四个方法由
+  // 设置卡的规则读取接口（官方 Typert Remote）：构造即注册到本插件 fiber 上，五个方法由
   // 官方网关暴露给本 profile 的客户端。它不依赖任何可选宿主服务（store 与快照取用入口都在
   // 这里），故无条件上线——旧 HTTP 接口那个等 webServer 到位的子 fiber 不再存在。
   installRulesRemote(ctx, {

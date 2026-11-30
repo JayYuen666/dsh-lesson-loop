@@ -194,6 +194,16 @@ describe("jsonl-fuse", () => {
     assert.ok(text.endsWith(payloadOf({ a: 1 })), "本次追加落在新文件尾");
   });
 
+  it("尾部空行 + 小配额：裁剪不得把最后一整段清空", () => {
+    const file = path.join(scratch, "blank-tail.jsonl");
+    // NEW 以换行结尾，再补一个换行 = 半写残局留下的尾部空行；旧算法会把它连同 NEW 一起裁成空串。
+    writeFileSync(file, `${OLD}${NEW}\n`);
+    appendUnderFuse(file, payloadOf({ a: 1 }), 1);
+    const text = readFileSync(file, "utf8");
+    assert.ok(text.includes(NEW), "尾部空行不得让裁剪清空最后一整段");
+    assert.ok(text.endsWith(payloadOf({ a: 1 })), "本次追加照常落在文件尾");
+  });
+
   it("maxBytes = 0 → 永不截断（出厂默认那条承诺）", () => {
     const file = path.join(scratch, "unlimited.jsonl");
     writeFileSync(file, `${OLD}${NEW}`);

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="dsh-loop" width="1180" height="720" viewBox="0 0 1180 720" overflow="hidden" role="img" aria-labelledby="dsh-title" aria-describedby="dsh-desc">
+  <title id="dsh-title">DSH PLUGIN &#xB7; SELF-EVOLUTION LOOP &#x2014; One lesson bus, one human-curated rule library</title>
+  <desc id="dsh-desc">Guard plugins report failures; a human arms rules; armed rules enter every new session.</desc>
+  <style>
+    #dsh-loop { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; letter-spacing: 0; }
+    .dsh-heading { fill: #f2f5fb; font-weight: 700; } .dsh-copy { fill: #d6deec; fill-opacity: .88; } .dsh-muted { fill: #94a0b6; fill-opacity: .95; }
+    .dsh-mono { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; } .dsh-tag { fill: #f7ad31; font-size: 12px; font-weight: 600; }
+    .dsh-icon { fill: none; stroke: #f7ad31; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .dsh-tile { fill: url(#dsh-tile-fill); stroke: #f7ad31; stroke-opacity: .28; } .dsh-pill { fill: url(#dsh-pill-fill); stroke: #f7ad31; stroke-opacity: .35; }
+  </style>
+  <defs>
+    <linearGradient id="dsh-bg" x2="100%" y2="100%"><stop offset="0" stop-color="#13100a"/><stop offset="1" stop-color="#0e0c09"/></linearGradient>
+    <linearGradient id="dsh-accent"><stop offset="0" stop-color="#f7ad31"/><stop offset="1" stop-color="#a78bfa"/></linearGradient>
+    <linearGradient id="dsh-top"><stop offset="0" stop-color="#f7ad31"/><stop offset=".5" stop-color="#a78bfa"/><stop offset="1" stop-color="#f7ad31"/></linearGradient>
+    <linearGradient id="dsh-tile-fill" x2="100%" y2="100%"><stop offset="0" stop-color="#f7ad31" stop-opacity=".20"/><stop offset="1" stop-color="#c07b22" stop-opacity=".24"/></linearGradient>
+    <linearGradient id="dsh-pill-fill"><stop offset="0" stop-color="#f7ad31" stop-opacity=".16"/><stop offset="1" stop-color="#a78bfa" stop-opacity=".10"/></linearGradient>
+    <radialGradient id="dsh-glow-gold"><stop offset="0" stop-color="#f7ad31" stop-opacity=".22"/><stop offset="1" stop-color="#f7ad31" stop-opacity="0"/></radialGradient>
+    <radialGradient id="dsh-glow-violet"><stop offset="0" stop-color="#a78bfa" stop-opacity=".14"/><stop offset="1" stop-color="#a78bfa" stop-opacity="0"/></radialGradient>
+    <pattern id="dsh-grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M34 .5H.5V34" fill="none" stroke="#fff" stroke-opacity=".05"/></pattern>
+    <g id="dsh-card">
+      <rect width="330" height="148" rx="18" fill="#fff" fill-opacity=".045" stroke="#fff" stroke-opacity=".10"/><rect x="16" y="16" width="36" height="36" rx="11" class="dsh-tile"/>
+      <g fill="#f7ad31" fill-opacity=".8"><circle cx="18" cy="58" r="2.2"/><circle cx="18" cy="79" r="2.2"/><circle cx="18" cy="100" r="2.2"/></g>
+    </g>
+    <path id="dsh-spokes" d="M386 232C442 232 443 307 496.47 338 M386 392H482 M386 552C442 552 443 477 496.47 446" fill="none" stroke="#f7ad31" stroke-opacity=".42" stroke-width="1.5" stroke-dasharray="4 5" stroke-linecap="round"/>
+    <g id="dsh-ports" fill="#f7ad31" fill-opacity=".84"><circle cx="496.47" cy="338" r="2.6"/><circle cx="482" cy="392" r="2.6"/><circle cx="496.47" cy="446" r="2.6"/></g>
+    <symbol id="dsh-network" viewBox="0 0 24 24"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3M12 12V8"/></symbol>
+    <symbol id="dsh-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z M22 17.65l-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65 M22 12.65l-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+    <symbol id="dsh-user-check" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 11l2 2 4-4"/></symbol>
+    <symbol id="dsh-send" viewBox="0 0 24 24"><path d="M22 2l-7 20-4-9-9-4zM22 2 11 13"/></symbol>
+    <symbol id="dsh-gauge" viewBox="0 0 24 24"><path d="M12 14l4-4M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+    <symbol id="dsh-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/></symbol>
+    <symbol id="dsh-infinity" viewBox="0 0 24 24"><path d="M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Zm0 0c2 2.67 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.33-6 4Z"/></symbol>
+  </defs>
+  <g aria-hidden="true"><rect width="1180" height="720" fill="url(#dsh-bg)"/><circle cx="1014.8" cy="0" r="330" fill="url(#dsh-glow-gold)"/><circle cx="0" cy="720" r="300" fill="url(#dsh-glow-violet)"/><rect width="1180" height="720" fill="url(#dsh-grid)"/><rect width="1180" height="3" fill="url(#dsh-top)" opacity=".495"/></g>
+  <text x="56" y="44" font-size="13" font-weight="700" fill="url(#dsh-accent)">DSH PLUGIN &#xB7; SELF-EVOLUTION LOOP</text>
+  <text x="56" y="92" font-size="31" class="dsh-heading">One lesson bus, one human-curated rule library</text>
+  <text x="56" y="121" font-size="15" class="dsh-muted">Guard plugins report failures; a human arms rules; armed rules enter every new session.</text>
+  <rect x="876" y="25" width="188" height="30" rx="15" class="dsh-pill"/><circle cx="892" cy="40" r="3.5" fill="#f7ad31"/><text x="903" y="44.5" font-size="12.5" font-weight="700" fill="#f7ad31">6 capability surfaces</text>
+  <rect x="1080" y="18" width="44" height="44" rx="14" class="dsh-tile"/><use href="#dsh-infinity" x="1090" y="28" width="24" height="24" class="dsh-icon" aria-hidden="true"/>
+  <g aria-hidden="true"><use href="#dsh-spokes"/><use href="#dsh-spokes" transform="translate(1180 0) scale(-1 1)"/>
+    <circle cx="590" cy="392" r="108" fill="#fff" fill-opacity=".03" stroke="#f7ad31" stroke-opacity=".5" stroke-width="1.2"/><circle cx="590" cy="392" r="96" fill="none" stroke="#f7ad31" stroke-opacity=".18" stroke-dasharray="3 6"/>
+    <use href="#dsh-ports"/><use href="#dsh-ports" transform="translate(1180 0) scale(-1 1)"/><use href="#dsh-infinity" x="565" y="326" width="50" height="50" class="dsh-icon"/>
+  </g>
+  <g text-anchor="middle"><text x="590" y="389" font-size="17" font-weight="700" fill="#f7ad31" class="dsh-mono">lessonLoop</text><text x="590" y="415" font-size="13" class="dsh-muted">six methods via ctx.get()</text><text x="590" y="437" font-size="12.5" class="dsh-muted" opacity=".93">missing bus drops reports</text></g>
+  <g font-size="13">
+    <g transform="translate(56 158)"><use href="#dsh-card"/><use href="#dsh-network" x="24" y="24" width="20" height="20" class="dsh-icon"/><text x="64" y="39" font-size="15" class="dsh-heading">Shared evidence bus</text>
+      <text class="dsh-copy"><tspan x="32" y="62">merge key = project + category + signature</tspan><tspan x="32" y="83">open set: five built-ins + third party</tspan><tspan x="32" y="104">ledger rows append to one SQLite store</tspan></text>
+      <rect x="18" y="116" width="184" height="22" rx="11" class="dsh-pill"/><text x="30" y="131" class="dsh-tag">report / pass / rules / stats</text></g>
+    <g transform="translate(56 318)"><use href="#dsh-card"/><use href="#dsh-layers" x="24" y="24" width="20" height="20" class="dsh-icon"/><text x="64" y="39" font-size="15" class="dsh-heading">Candidates &amp; promotion</text>
+      <text class="dsh-copy"><tspan x="32" y="62">first report opens a candidate card</tspan><tspan x="32" y="83">threshold (default 3) marks ready only</tspan><tspan x="32" y="104">/lessons-digest drafts &#x2264; 20 candidates</tspan></text>
+      <rect x="18" y="116" width="198" height="22" rx="11" class="dsh-pill"/><text x="30" y="131" class="dsh-tag">machine never writes armed</text></g>
+    <g transform="translate(56 478)"><use href="#dsh-card"/><use href="#dsh-user-check" x="24" y="24" width="20" height="20" class="dsh-icon"/><text x="64" y="39" font-size="15" class="dsh-heading">Human rule lifecycle</text>
+      <text class="dsh-copy"><tspan x="32" y="62">arm / reject / demote / archive</tspan><tspan x="32" y="83">edit / revive / delete (card only)</tspan><tspan x="32" y="104">arm clears counters, writes armedAt</tspan></text>
+      <rect x="18" y="116" width="164" height="22" rx="11" class="dsh-pill"/><text x="30" y="131" class="dsh-tag">seven-action whitelist</text></g>
+    <g transform="translate(794 158)"><use href="#dsh-card"/><use href="#dsh-send" x="24" y="24" width="20" height="20" class="dsh-icon"/><text x="64" y="39" font-size="15" class="dsh-heading">Injection &amp; reminders</text>
+      <text class="dsh-copy"><tspan x="32" y="62">root session &#xB7; root change &#xB7; compaction</tspan><tspan x="32" y="83">root sessions only; subagents skip</tspan><tspan x="32" y="104">same digest skips; new appends</tspan></text>
+      <rect x="18" y="116" width="224" height="22" rx="11" class="dsh-pill"/><text x="30" y="131" class="dsh-tag">cap maxInjectedRules, full text</text></g>
+    <g transform="translate(794 318)"><use href="#dsh-card"/><use href="#dsh-gauge" x="24" y="24" width="20" height="20" class="dsh-icon"/><text x="64" y="39" font-size="15" class="dsh-heading">Violation &amp; suppression</text>
+      <text class="dsh-copy"><tspan x="32" y="62">violation / suppressed / samples</tspan><tspan x="32" y="83">ratio = violation / (v + s)</tspan><tspan x="32" y="104">samples never in the denominator</tspan></text>
+      <rect x="18" y="116" width="220" height="22" rx="11" class="dsh-pill"/><text x="30" y="131" class="dsh-tag">settled per project at dispose</text></g>
+    <g transform="translate(794 478)"><use href="#dsh-card"/><use href="#dsh-refresh" x="24" y="24" width="20" height="20" class="dsh-icon"/><text x="64" y="39" font-size="15" class="dsh-heading">Decay, revival &amp; digest</text>
+      <text class="dsh-copy"><tspan x="32" y="62">recurrence verdicts demote on the spot</tspan><tspan x="32" y="83">periodic decay once a day by default</tspan><tspan x="32" y="104">rejected revives to candidate at 3</tspan></text>
+      <rect x="18" y="116" width="248" height="22" rx="11" class="dsh-pill"/><text x="30" y="131" class="dsh-tag">undeterminable: derived, not stored</text></g>
+  </g>
+  <rect x="56" y="644" width="1068" height="52" rx="14" fill="#fff" fill-opacity=".03" stroke="#fff" stroke-opacity=".07"/><rect x="66" y="656" width="3" height="28" rx="1.5" fill="url(#dsh-accent)"/>
+  <text x="80" y="675" font-size="13.5" class="dsh-copy">One SQLite store holds rules, the lesson ledger and session ledgers; the card surface runs on Typert Remote lessonLoopRules.</text>
+</svg>

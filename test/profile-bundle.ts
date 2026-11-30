@@ -2,15 +2,15 @@
 //
 // 背景（这一条就是当初查出来的真缺陷）：`plugins.bundle.config` 是**按 bundle 包名**
 // keyed 的槽位，宿主派发时拿注册项的 key 与该 bundle 的包名做精确相等匹配：
-//   installed dsh-client-ui-plugin-manager/lib/client.js:2907
+//   installed dsh-client-ui-plugin-manager/lib/client.js
 //     renderSlot("plugins.bundle.config", { view: "page" }, { entryKey: pkg.name })
-//   installed dsh-client-ui-renderer/lib/client.js:1179
+//   installed dsh-client-ui-renderer/lib/client.js
 //     host.entriesOfSlot(slotKey).find((e) => e.options.key === opts?.entryKey)
-//   同插件页 :3979 的「这个 bundle 有没有配置卡」位 = ledger.bundles.has(openPkg.name)，
-//   而 ledger.bundles 就是上面那批注册 key 的集合（:62 `keysOf("plugins.bundle.config")`）
-//   installed dsh-client-ui-plugin-manager/lib/types/client/slot-contract.d.ts:111-115
+//   同插件页的「这个 bundle 有没有配置卡」位 = ledger.bundles.has(openPkg.name)，
+//   而 ledger.bundles 就是上面那批注册 key 的集合（`keysOf("plugins.bundle.config")`）
+//   installed dsh-client-ui-plugin-manager/lib/types/client/slot-contract.d.ts
 //     —— "keyed by the bundle's package name"，key 必填
-//   首方先例 installed dsh-experimental-client-ui-voice-input/lib/client.js:5659-5661
+//   首方先例 installed dsh-experimental-client-ui-voice-input/lib/client.js
 //     —— key 写的就是 bundle 包名
 // key 写成 loader 的裸条目 id（cordis.patch.yml 的 `- id:`）时，宿主拿包名找不到这个
 // 键，`configured` 也是 false → 插件页上永不出卡（本文件存在的理由）。
@@ -19,8 +19,8 @@
 //   - 槽位 key = bundle 包名，唯一来源是本包自己的 package.json（宿主派发 entryKey 用的就是
 //     被装 bundle 的包名，与装法无关）；profile 只在这台开发机上存在，装了才顺手钉一道
 //     「清单里确有这一条」的机器侧产物漂移检查；
-//   - configForms.get(entryId) 的入参（= 0.2.1-alpha.2 隐式 settings 命名空间）= 裸条目 id，
-//     唯一来源本包 cordis.patch.yml（installed dsh-client-ui-settings/lib/client.js:1294-1298
+//   - configForms.get(entryId) 的入参（= 当前宿主的隐式 settings 命名空间）= 裸条目 id，
+//     唯一来源本包 cordis.patch.yml（installed dsh-client-ui-settings/lib/client.js
 //     把 entryId 原样当命名空间用）。
 // 所以这里**不写任何包名/条目 id 字面量**：测试里抄一份常量，正是本缺陷当初漏网的原因。
 
@@ -75,13 +75,24 @@ export function assertBundleListOf(listed: unknown, label: string): string[] {
   return bundles;
 }
 
-/** 本包 npm scope 前缀（`@jayyuen66/`）：唯一来源是本包 package.json 的 name，不写字面量——
- *  fork/换 scope 后清单里全部条目都不以旧前缀开头，硬编码会让产物漂移检查静默失效。 */
-function ownScopePrefix(): string {
+/** 本包是否真的装在这个 profile 里：依赖段有它，或 bundle 清单已经列出它。
+ *  只按 `@jayyuen66/` 家族判断会把「装了兄弟插件」误当成「本包已装」，于是没装本包的
+ *  开发机会在无关仓里报「不在 profile 的 bundles 里」；那是环境状态，不是产物漂移。 */
+function isInstalledInProfile(
+  manifest: Record<string, unknown>,
+  bundles: readonly string[],
+): boolean {
   const { name } = readJson(path.join(PKG_DIR, PKG_MANIFEST_FILE));
-  const raw = typeof name === "string" ? name : "";
-  const slash = raw.indexOf("/");
-  return raw.startsWith("@") && slash > 0 ? raw.slice(0, slash + 1) : "";
+  if (typeof name !== "string" || name === "") {
+    return false;
+  }
+  if (bundles.includes(name)) {
+    return true;
+  }
+  return ["dependencies", "devDependencies", "optionalDependencies"].some((field) => {
+    const section = manifest[field];
+    return isRecord(section) && Object.hasOwn(section, name);
+  });
 }
 
 /** profile 的 `dsh.profile.bundles` 清单；没装 profile 的环境（CI、消费者克隆）回 null。 */
@@ -106,11 +117,9 @@ function profileBundleListOrNull(): string[] | null {
   assert.ok(isRecord(profileSection), `${file} 的 dsh.profile 不是对象`);
   const listed = profileSection["bundles"] ?? [];
   const bundles = assertBundleListOf(listed, `${file} 的 dsh.profile.bundles`);
-  // 同名 profile 未必属于本工作区：`--from-default-profile web` 也会造一个只装官方基座的
-  // web profile。清单里一个 @jayyuen66 包都没有时按「没装 profile」处理——机器侧针只钉
-  // 在真装着本族插件的 profile 上，把陌生 profile 报成「本包不在清单」是把环境当成了漂移。
-  const scope = ownScopePrefix();
-  if (scope !== "" && !bundles.some((name) => name.startsWith(scope))) {
+  // 本包没装在这个 profile 里时，本机核对没有对象：装了兄弟插件不等于本包已装。
+  // 真装了（依赖段有它）却没有 bundle 行，仍由 profileBundleName 当场判红。
+  if (!isInstalledInProfile(manifest, bundles)) {
     return null;
   }
   return bundles;

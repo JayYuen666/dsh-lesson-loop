@@ -1,6 +1,7 @@
 // build-client 冒烟：rolldown 打包产物含 ModuleLoader 外壳 与卡片注册。
 import { describe, it } from "vitest";
 import assert from "node:assert/strict";
+import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import {
   buildClient,
@@ -60,6 +61,37 @@ describe("buildClient", () => {
     // 卡片代码被打进去（React createElement 与端点路径）
     assert.match(out, /plugins\.bundle\.config/u);
     assert.match(out, /lessonLoopRules/u);
+  });
+
+  it("模块加载器把插件样式表交给宿主 renderer 管理", async () => {
+    const { CARD_CSS } = await import("../src/client-styles.ts");
+    const out = await buildClient();
+    const sandbox: {
+      loadedDef?: {
+        id?: string;
+        meta?: () => { stylesheets?: Record<string, { text: () => string }> };
+      };
+      window: { __ModuleLoader__: { load: (def: unknown) => void } };
+      console: Console;
+    } = {
+      window: {
+        __ModuleLoader__: {
+          load(def: unknown) {
+            sandbox.loadedDef = def as NonNullable<typeof sandbox.loadedDef>;
+          },
+        },
+      },
+      console,
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(out, sandbox, { timeout: 5000 });
+    const registration = sandbox.loadedDef;
+    assert.ok(registration, "ModuleLoader.load 已执行");
+    assert.equal(registration.id, PKG_NAME);
+    assert.equal(typeof registration.meta, "function", "样式表必须经 meta 注册");
+    const sheets = registration.meta?.().stylesheets;
+    assert.deepEqual(Object.keys(sheets ?? {}), ["src/client-styles.ts"]);
+    assert.equal(sheets?.["src/client-styles.ts"]?.text(), CARD_CSS);
   });
 
   // external 清单 = 官方 client bundle 的**隐式基座**（宿主 外壳 预置的冻结模块表）。唯一来源两份：
@@ -138,12 +170,12 @@ describe("卡片字段覆盖 host schema（test/schema-coverage.ts）", () => {
           {
             field: "digestTimeoutMs",
             reason:
-              "W4 非 volatile 部署值：一次蒸馏的墙钟，宿主只投影 volatile 字段 ⇒ 结构上没有卡位，只经 profile 行 config 调整（host.ts:530-534）",
+              "非 volatile 部署值：一次蒸馏的墙钟，宿主只投影 volatile 字段 ⇒ 结构上没有卡位，只经 profile 行 config 调整（host.ts 的 Config）",
           },
           {
             field: "decayIntervalMs",
             reason:
-              "W4 非 volatile 部署值：周期衰减的武装间隔，装载期读一次随重启生效，不标 volatile 即不进设置卡（host.ts:535）",
+              "非 volatile 部署值：周期衰减的武装间隔，装载期读一次随重启生效，不标 volatile 即不进设置卡（host.ts 的 Config）",
           },
           {
             field: "maxInjectedRules",

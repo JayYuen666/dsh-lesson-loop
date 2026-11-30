@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1180" height="720"
+     viewBox="0 0 1180 720" preserveAspectRatio="xMidYMid meet" overflow="hidden" class="dsh-lis"
+     role="img" aria-labelledby="dsh-lis-title" aria-describedby="dsh-lis-desc dsh-lis-digest-copy" xml:lang="en">
+  <title id="dsh-lis-title">DSH PLUGIN · Integration: one bus, five methods</title>
+  <desc id="dsh-lis-desc">danger-guard, quality-gate and session-rescue report through the optional lessonLoop service; without this package the reports are simply dropped. settings is the only hard host dependency; timer, commands, systemPrompt and llm are optional, and the fixed shared client row must stay enabled. Rules, lesson ledger and session settlement live in one SQLite database. The card reads five methods on the lessonLoopRules namespace through the host /api gateway, with no model tools and no HTTP route of its own.</desc>
+  <defs>
+    <linearGradient id="dsh-lis-bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#13100a"/><stop offset="100%" stop-color="#0e0c09"/></linearGradient>
+    <linearGradient id="dsh-lis-accent" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#f7ad31"/><stop offset="100%" stop-color="#a78bfa"/></linearGradient>
+    <linearGradient id="dsh-lis-top"><stop offset="0%" stop-color="#f7ad31" stop-opacity=".55"/><stop offset="50%" stop-color="#a78bfa" stop-opacity=".55"/><stop offset="100%" stop-color="#f7ad31" stop-opacity=".55"/></linearGradient>
+    <linearGradient id="dsh-lis-pill"><stop offset="0%" stop-color="#f7ad31" stop-opacity=".16"/><stop offset="100%" stop-color="#a78bfa" stop-opacity=".10"/></linearGradient>
+    <linearGradient id="dsh-lis-tile" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#f7ad31" stop-opacity=".20"/><stop offset="100%" stop-color="#c07b22" stop-opacity=".24"/></linearGradient>
+    <radialGradient id="dsh-lis-glow-gold"><stop offset="0%" stop-color="#f7ad31" stop-opacity=".22"/><stop offset="100%" stop-color="#f7ad31" stop-opacity="0"/></radialGradient>
+    <radialGradient id="dsh-lis-glow-violet"><stop offset="0%" stop-color="#a78bfa" stop-opacity=".14"/><stop offset="100%" stop-color="#a78bfa" stop-opacity="0"/></radialGradient>
+    <pattern id="dsh-lis-grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M0.5 34V0.5H34" fill="none" stroke="#ffffff" stroke-opacity=".05"/></pattern>
+    <symbol id="dsh-lis-plug" viewBox="0 0 24 24"><path d="M9 3v4m6-4v4M7 7h10v5a5 5 0 0 1-10 0zM12 17v4"/></symbol>
+    <symbol id="dsh-lis-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+    <symbol id="dsh-lis-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/></symbol>
+    <symbol id="dsh-lis-api" viewBox="0 0 24 24"><path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/><circle cx="12" cy="12" r="1.6"/></symbol>
+  </defs>
+  <style>
+    .dsh-lis text{font-family:Inter,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+    .dsh-lis .lis-brand{font-size:13px;font-weight:700;fill:url(#dsh-lis-accent)} .dsh-lis .lis-title{font-size:31px;font-weight:700;fill:#f2f5fb} .dsh-lis .lis-section{font-size:16px;font-weight:700;fill:#f2f5fb}
+    .dsh-lis .lis-sub{font-size:15px;fill:#aeb9cc} .dsh-lis .lis-body{font-size:13px;fill:#d6deec} .dsh-lis .lis-note{font-size:12px;fill:#aeb9cc}
+    .dsh-lis .lis-label{font-size:11.5px;font-weight:700;fill:#f7ad31} .dsh-lis .lis-badge{font-size:12.5px;font-weight:600;fill:#f7ad31}
+    .dsh-lis .lis-mono{font-family:ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-size:12.5px;fill:#f7ad31}
+    .dsh-lis .lis-panel{fill:#ffffff;fill-opacity:.045;stroke:#ffffff;stroke-opacity:.10} .dsh-lis .lis-card{fill:#ffffff;fill-opacity:.03;stroke:#ffffff;stroke-opacity:.07}
+    .dsh-lis .lis-chip{fill:url(#dsh-lis-pill);stroke:#f7ad31;stroke-opacity:.35} .dsh-lis .lis-tile{fill:url(#dsh-lis-tile);stroke:#f7ad31;stroke-opacity:.30}
+    .dsh-lis .lis-icon{fill:none;stroke:#f7ad31;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round} .dsh-lis .lis-rule{fill:none;stroke:#ffffff;stroke-opacity:.10}
+  </style>
+  <g aria-hidden="true">
+    <rect width="1180" height="720" fill="url(#dsh-lis-bg)"/><circle cx="1015" cy="0" r="330" fill="url(#dsh-lis-glow-gold)"/><circle cx="0" cy="720" r="300" fill="url(#dsh-lis-glow-violet)"/>
+    <rect width="1180" height="720" fill="url(#dsh-lis-grid)"/><rect width="1180" height="3" fill="url(#dsh-lis-top)"/>
+  </g>
+  <text x="56" y="48" class="lis-brand">DSH PLUGIN · INTEGRATION</text><text x="56" y="84" class="lis-title">One bus, five methods</text>
+  <text x="56" y="116" class="lis-sub">Reporters, host services, shared supply and storage each in place.</text>
+  <rect x="928" y="54" width="128" height="32" rx="16" class="lis-chip"/><circle cx="946" cy="70" r="3.5" fill="#f7ad31"/><text x="958" y="74.5" class="lis-badge">0 model tools</text>
+  <rect x="1072" y="44" width="52" height="52" rx="16" class="lis-tile"/><use href="#dsh-lis-api" xlink:href="#dsh-lis-api" x="1086" y="58" width="24" height="24" class="lis-icon"/>
+
+  <g transform="translate(56 148)">
+    <rect width="304" height="440" rx="18" class="lis-panel"/>
+    <use href="#dsh-lis-plug" xlink:href="#dsh-lis-plug" x="20" y="20" width="20" height="20" class="lis-icon"/><text x="48" y="36" class="lis-section">Who reports in</text><path d="M20 56H284" class="lis-rule"/>
+    <rect x="20" y="76" width="264" height="38" rx="9" class="lis-chip"/><text x="32" y="99" class="lis-mono">danger-guard</text>
+    <rect x="20" y="124" width="264" height="38" rx="9" class="lis-chip"/><text x="32" y="147" class="lis-mono">quality-gate</text>
+    <rect x="20" y="172" width="264" height="38" rx="9" class="lis-chip"/><text x="32" y="195" class="lis-mono">session-rescue</text>
+    <text x="20" y="239" class="lis-label">OPTIONAL SERVICE</text>
+    <text x="20" y="262" class="lis-body">through the optional <tspan class="lis-mono">lessonLoop</tspan> <tspan x="20" dy="20">service. The host half provides it;</tspan> <tspan x="20" dy="20">the client half renders the card.</tspan></text>
+    <path d="M20 324H284" class="lis-rule"/><text x="20" y="352" class="lis-label">WITHOUT THIS PACKAGE</text>
+    <text x="20" y="376" class="lis-body">Reports are dropped; reporters keep <tspan x="20" dy="20">working and never fail on this leg.</tspan></text>
+  </g>
+  <g transform="translate(380 148)">
+    <rect width="420" height="440" rx="18" class="lis-panel"/>
+    <use href="#dsh-lis-server" xlink:href="#dsh-lis-server" x="20" y="20" width="20" height="20" class="lis-icon"/><text x="48" y="36" class="lis-section">What it needs from the host</text><path d="M20 56H400" class="lis-rule"/>
+    <text x="20" y="78" class="lis-label">REQUIRED</text><rect x="20" y="90" width="380" height="34" rx="9" class="lis-chip"/>
+    <text x="32" y="111" class="lis-note"><tspan class="lis-mono">settings</tspan> <tspan dx="10">the only plugin-level required service</tspan></text>
+    <text x="20" y="148" class="lis-label">OPTIONAL</text><rect x="20" y="160" width="380" height="34" rx="9" class="lis-card"/><path d="M94 168V186M196 168V186M324 168V186" class="lis-rule"/>
+    <text y="181" text-anchor="middle" class="lis-mono"><tspan x="57">timer</tspan> <tspan x="145">commands</tspan> <tspan x="260">systemPrompt</tspan> <tspan x="362">llm</tspan></text>
+    <text x="20" y="215" class="lis-note">A missing one removes only that capability; it still loads.</text><path d="M20 232H400" class="lis-rule"/>
+    <text x="20" y="255" class="lis-label">SHARED SUPPLY</text>
+    <text x="20" y="277" class="lis-body">The fixed client row <tspan class="lis-mono">dsh-plugin-shared</tspan> <tspan x="20" dy="18">must stay enabled. Disabling it starves the card.</tspan></text>
+    <path d="M20 314H400" class="lis-rule"/><text x="20" y="338" class="lis-label">STORAGE</text>
+    <text x="20" y="359" class="lis-body">Rules, lesson ledger and session settlement <tspan x="20" dy="18">share one SQLite database (WAL):</tspan></text>
+    <rect x="20" y="388" width="380" height="32" rx="8" class="lis-card"/><text x="32" y="408" class="lis-mono">$DSH_HOME/data/lesson-loop/lesson-loop.db</text>
+  </g>
+  <g transform="translate(820 148)">
+    <rect width="304" height="440" rx="18" class="lis-panel"/>
+    <use href="#dsh-lis-api" xlink:href="#dsh-lis-api" x="20" y="20" width="20" height="20" class="lis-icon"/><text x="48" y="36" class="lis-section">How the card reads</text><path d="M20 56H284" class="lis-rule"/>
+    <text x="20" y="78" class="lis-label">NAMESPACE</text><rect x="20" y="90" width="264" height="34" rx="9" class="lis-chip"/><text x="32" y="111" class="lis-mono">lessonLoopRules</text>
+    <text x="20" y="148" class="lis-label">FIVE METHODS</text><rect x="20" y="160" width="264" height="124" rx="10" class="lis-card"/>
+    <path d="M32 188H272M32 211H272M32 234H272M32 257H272" class="lis-rule"/>
+    <text x="32" y="180" class="lis-mono">stats <tspan x="32" dy="23">rules</tspan> <tspan x="32" dy="23">lessons</tspan> <tspan x="32" dy="23">ruleAction</tspan> <tspan x="32" dy="23">ruleDetail</tspan></text>
+    <text x="20" y="306" class="lis-note">Through the host /api gateway; <tspan x="20" dy="18">auth, Origin and body limits are</tspan> <tspan x="20" dy="18">the host's job.</tspan></text>
+    <path d="M20 360H284" class="lis-rule"/><text x="20" y="384" class="lis-body">No model tools, no HTTP route of its own. <tspan x="20" dy="20">The settings card is the only entrance.</tspan></text>
+  </g>
+  <g transform="translate(56 608)">
+    <rect width="1068" height="84" rx="14" class="lis-panel"/><rect x="12" y="14" width="3" height="56" rx="1.5" fill="url(#dsh-lis-accent)"/>
+    <use href="#dsh-lis-db" xlink:href="#dsh-lis-db" x="28" y="14" width="18" height="18" class="lis-icon"/><text x="54" y="27" class="lis-label">DIGEST BOUNDARY</text>
+    <text id="dsh-lis-digest-copy" x="54" y="49" class="lis-body">/lessons-digest sends this session's negative feedback and recent project lessons through the host llm; <tspan x="54" dy="18">with a remote model that content leaves the machine.</tspan></text>
+  </g>
+</svg>

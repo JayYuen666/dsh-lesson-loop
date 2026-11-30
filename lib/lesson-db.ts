@@ -41,8 +41,7 @@
 import { chmodSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { errorText } from "@jayyuen66/dsh-plugin-shared/lib/errors";
-import { fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
+import { errorText, fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/tool";
 import { normalizeLessonRow, normalizeRuleCardRow } from "./lesson-store.ts";
 import type {
   LessonRecord,

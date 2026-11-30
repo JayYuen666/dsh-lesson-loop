@@ -1,0 +1,358 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     id="dsh-loop"
+     width="1180" height="720" viewBox="0 0 1180 720"
+     preserveAspectRatio="xMidYMid meet" overflow="hidden"
+     xml:lang="zh-CN" role="img"
+     aria-labelledby="dsh-loop-title" aria-describedby="dsh-loop-desc">
+
+  <title id="dsh-loop-title">DSH 插件 · 教训生命周期：从证据到 armed，按条件回到候选</title>
+  <desc id="dsh-loop-desc">
+    六个阶段按顺时针排列：证据、归并、评审、生效、注入、度量。
+    达到阈值只标记 ready，只有人工执行 arm 才能写入 armed。
+    从度量返回证据的紫色虚线表示证据回流，不表示状态回退。
+    rejected 条目再报满 3 次可自动回到 candidate；archived 和 demoted 不自动复活。
+    衰减标记不改变 armed 状态，一次 pass 清除该标记。
+    下方列出降级、衰减标记、复活和蒸馏四条维护路径。
+  </desc>
+
+  <defs>
+    <linearGradient id="dsh-loop-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#17120d"/>
+      <stop offset="100%" stop-color="#100e13"/>
+    </linearGradient>
+    <linearGradient id="dsh-loop-accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ffbf59"/>
+      <stop offset="100%" stop-color="#bcaaf6"/>
+    </linearGradient>
+    <linearGradient id="dsh-loop-number" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffca70"/>
+      <stop offset="100%" stop-color="#e6a044"/>
+    </linearGradient>
+
+    <radialGradient id="dsh-loop-glow-gold">
+      <stop offset="0%" stop-color="#f7ad31" stop-opacity=".20"/>
+      <stop offset="100%" stop-color="#f7ad31" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="dsh-loop-glow-violet">
+      <stop offset="0%" stop-color="#a78bfa" stop-opacity=".15"/>
+      <stop offset="100%" stop-color="#a78bfa" stop-opacity="0"/>
+    </radialGradient>
+
+    <pattern id="dsh-loop-grid" width="34" height="34" patternUnits="userSpaceOnUse">
+      <path d="M.5 34V.5H34" fill="none" stroke="#ffffff" stroke-opacity=".045"/>
+    </pattern>
+
+    <!-- 三种标记使用同一几何；refX=9 正好落在箭头尖端。 -->
+    <marker id="dsh-loop-arrow" viewBox="0 0 10 10"
+            markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse"
+            refX="9" refY="5" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#d4a261"/>
+    </marker>
+    <marker id="dsh-loop-arrow-arm" viewBox="0 0 10 10"
+            markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse"
+            refX="9" refY="5" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#ffbf59"/>
+    </marker>
+    <marker id="dsh-loop-arrow-back" viewBox="0 0 10 10"
+            markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse"
+            refX="9" refY="5" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#bcaaf6"/>
+    </marker>
+  </defs>
+
+  <style type="text/css">
+    #dsh-loop text {
+      font-family: Inter, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
+                   "Segoe UI", system-ui, sans-serif;
+    }
+    #dsh-loop .dsh-title   { fill: #f7f2ec; font-weight: 700; }
+    #dsh-loop .dsh-heading { fill: #f7f2ec; font-size: 14px; font-weight: 700; }
+    #dsh-loop .dsh-copy    { fill: #e5dbd0; font-size: 12.5px; }
+    #dsh-loop .dsh-muted   { fill: #c0b3a7; }
+    #dsh-loop .dsh-gold    { fill: #ffbf59; }
+    #dsh-loop .dsh-green   { fill: #79e3a1; }
+    #dsh-loop .dsh-violet  { fill: #cfbfff; }
+    #dsh-loop .dsh-panel   { fill: #211b17; stroke: #51443a; }
+    #dsh-loop .dsh-active  { fill: #2b2015; stroke: #d69846; stroke-width: 1.3; }
+    #dsh-loop .dsh-soft    { fill: #1c1714; stroke: #4b3d32; }
+    #dsh-loop .dsh-tile    { fill: #352619; stroke: #694c2c; }
+    #dsh-loop .dsh-num-bg  { fill: url(#dsh-loop-number); }
+    #dsh-loop .dsh-num {
+      fill: #1a120b; font-size: 13px; font-weight: 700; text-anchor: middle;
+    }
+    #dsh-loop .dsh-chip { font-size: 11.5px; font-weight: 700; text-anchor: middle; }
+    #dsh-loop .dsh-bullets { fill: #f3b45e; }
+    #dsh-loop .dsh-icon {
+      fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+    }
+  </style>
+
+  <!-- 背景 -->
+  <g aria-hidden="true">
+    <rect width="1180" height="720" fill="url(#dsh-loop-bg)"/>
+    <ellipse cx="1020" cy="0" rx="365" ry="295" fill="url(#dsh-loop-glow-gold)"/>
+    <ellipse cx="0" cy="720" rx="330" ry="280" fill="url(#dsh-loop-glow-violet)"/>
+    <rect width="1180" height="720" fill="url(#dsh-loop-grid)"/>
+    <rect width="1180" height="3" fill="url(#dsh-loop-accent)"/>
+  </g>
+
+  <!-- 页眉 -->
+  <text x="56" y="46" font-size="12.5" font-weight="700" letter-spacing="1.5"
+        fill="url(#dsh-loop-accent)">DSH 插件 · 教训生命周期</text>
+  <text x="56" y="84" font-size="31" class="dsh-title">从证据到 armed，按条件回到候选</text>
+  <text x="56" y="113" font-size="14" class="dsh-muted">
+    机器负责收集与度量；只有人工 arm 才能写入 armed。
+  </text>
+
+  <g transform="translate(948 42)">
+    <rect width="108" height="30" rx="15" fill="#2e2217" stroke="#846132"/>
+    <circle cx="16" cy="15" r="3.5" fill="#ffbf59"/>
+    <text x="28" y="19.5" font-size="12.5" font-weight="700"
+          class="dsh-gold">仅人工生效</text>
+  </g>
+  <g transform="translate(1072 34)" aria-hidden="true">
+    <rect width="52" height="52" rx="16" class="dsh-tile"/>
+    <path transform="translate(14 14)" class="dsh-icon" stroke="#ffbf59"
+          d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8
+             M21 3v5h-5
+             M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16
+             M8 16H3v5"/>
+  </g>
+
+  <!-- 主环：1→2、2→3、3→4、4→5、5→6、6→1 -->
+  <g fill="none" stroke-width="1.8" aria-hidden="true">
+    <g stroke="#d4a261">
+      <path d="M700 183C752 183 792 219 844 219" marker-end="url(#dsh-loop-arrow)"/>
+      <path d="M954 274V298" marker-end="url(#dsh-loop-arrow)"/>
+      <path d="M480 392C428 392 388 353 336 353" marker-end="url(#dsh-loop-arrow)"/>
+      <path d="M226 298V274" marker-end="url(#dsh-loop-arrow)"/>
+    </g>
+    <path d="M844 353C792 353 752 392 700 392" stroke="#ffbf59" stroke-width="2.4"
+          marker-end="url(#dsh-loop-arrow-arm)"/>
+    <path d="M336 219C388 219 428 183 480 183" stroke="#bcaaf6" stroke-dasharray="5 4"
+          marker-end="url(#dsh-loop-arrow-back)"/>
+  </g>
+
+  <g transform="translate(364 226)">
+    <rect width="88" height="22" rx="11" fill="#271f33" stroke="#71618f"/>
+    <text x="44" y="15" class="dsh-chip dsh-violet">证据回流</text>
+  </g>
+  <g transform="translate(730 400)">
+    <rect width="84" height="22" rx="11" fill="#322417" stroke="#8e6334"/>
+    <text x="42" y="15" class="dsh-chip dsh-gold">人工 arm</text>
+  </g>
+
+  <!-- 中央规则：区分“回到候选”和“写入 armed”。 -->
+  <g transform="translate(410 251)">
+    <rect width="360" height="76" rx="14" class="dsh-soft"/>
+    <g aria-hidden="true">
+      <rect x="14" y="13" width="30" height="30" rx="9" class="dsh-tile"/>
+      <g transform="translate(20 19) scale(.75)" class="dsh-icon" stroke="#ffbf59">
+        <circle cx="9" cy="7" r="4"/>
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 11l2 2 4-4"/>
+      </g>
+    </g>
+    <text x="56" y="24" font-size="14" font-weight="700" class="dsh-gold">
+      只有人工 arm 才能写入 armed
+    </text>
+    <text x="56" y="44" class="dsh-copy">rejected 再报满 3 次 → candidate</text>
+    <text x="56" y="63" class="dsh-copy">archived / demoted 不自动复活</text>
+  </g>
+
+  <!-- 六张主卡片：208 × 98，内部坐标统一。 -->
+  <g transform="translate(486 134)">
+    <rect width="208" height="98" rx="14" class="dsh-panel"/>
+    <circle cx="23" cy="22" r="12" class="dsh-num-bg"/>
+    <text x="23" y="26.5" class="dsh-num">1</text>
+    <text x="44" y="27" class="dsh-heading">证据</text>
+    <g class="dsh-bullets" aria-hidden="true">
+      <circle cx="18" cy="44" r="2"/><circle cx="18" cy="62" r="2"/><circle cx="18" cy="80" r="2"/>
+    </g>
+    <text class="dsh-copy">
+      <tspan x="29" y="48">守卫插件上报</tspan>
+      <tspan x="29" y="66">digest 起草候选</tspan>
+      <tspan x="29" y="84">签名折叠</tspan>
+    </text>
+  </g>
+
+  <g transform="translate(850 170)">
+    <rect width="208" height="98" rx="14" class="dsh-panel"/>
+    <circle cx="23" cy="22" r="12" class="dsh-num-bg"/>
+    <text x="23" y="26.5" class="dsh-num">2</text>
+    <text x="44" y="27" class="dsh-heading">归并</text>
+    <g class="dsh-bullets" aria-hidden="true">
+      <circle cx="18" cy="44" r="2"/><circle cx="18" cy="62" r="2"/><circle cx="18" cy="80" r="2"/>
+    </g>
+    <text class="dsh-copy">
+      <tspan x="29" y="48">流水追加一行</tspan>
+      <tspan x="29" y="66">按 ruleKey 查找</tspan>
+      <tspan x="29" y="84">命中后累计</tspan>
+    </text>
+  </g>
+
+  <g transform="translate(850 304)">
+    <rect width="208" height="98" rx="14" class="dsh-panel"/>
+    <circle cx="23" cy="22" r="12" class="dsh-num-bg"/>
+    <text x="23" y="26.5" class="dsh-num">3</text>
+    <text x="44" y="27" class="dsh-heading">评审</text>
+    <g class="dsh-bullets" aria-hidden="true">
+      <circle cx="18" cy="44" r="2"/><circle cx="18" cy="62" r="2"/><circle cx="18" cy="80" r="2"/>
+    </g>
+    <text class="dsh-copy">
+      <tspan x="29" y="48">达阈值标记 ready</tspan>
+      <tspan x="29" y="66">人工阅读卡片</tspan>
+      <tspan x="29" y="84">正文可改写</tspan>
+    </text>
+  </g>
+
+  <g transform="translate(486 343)">
+    <rect width="208" height="98" rx="14" class="dsh-active"/>
+    <circle cx="23" cy="22" r="12" class="dsh-num-bg"/>
+    <text x="23" y="26.5" class="dsh-num">4</text>
+    <text x="44" y="27" class="dsh-heading">生效</text>
+    <g class="dsh-bullets" aria-hidden="true">
+      <circle cx="18" cy="44" r="2"/><circle cx="18" cy="62" r="2"/><circle cx="18" cy="80" r="2"/>
+    </g>
+    <text class="dsh-copy">
+      <tspan x="29" y="48">status = armed</tspan>
+      <tspan x="29" y="66">写入 armedAt</tspan>
+      <tspan x="29" y="84">计数清零</tspan>
+    </text>
+  </g>
+
+  <g transform="translate(122 304)">
+    <rect width="208" height="98" rx="14" class="dsh-panel"/>
+    <circle cx="23" cy="22" r="12" class="dsh-num-bg"/>
+    <text x="23" y="26.5" class="dsh-num">5</text>
+    <text x="44" y="27" class="dsh-heading">注入</text>
+    <g class="dsh-bullets" aria-hidden="true">
+      <circle cx="18" cy="44" r="2"/><circle cx="18" cy="62" r="2"/><circle cx="18" cy="80" r="2"/>
+    </g>
+    <text class="dsh-copy">
+      <tspan x="29" y="48">每个新根会话</tspan>
+      <tspan x="29" y="66">全文注入并定界</tspan>
+      <tspan x="29" y="84">上限：maxInjectedRules</tspan>
+    </text>
+  </g>
+
+  <g transform="translate(122 170)">
+    <rect width="208" height="98" rx="14" class="dsh-panel"/>
+    <circle cx="23" cy="22" r="12" class="dsh-num-bg"/>
+    <text x="23" y="26.5" class="dsh-num">6</text>
+    <text x="44" y="27" class="dsh-heading">度量</text>
+    <g class="dsh-bullets" aria-hidden="true">
+      <circle cx="18" cy="44" r="2"/><circle cx="18" cy="62" r="2"/><circle cx="18" cy="80" r="2"/>
+    </g>
+    <text class="dsh-copy">
+      <tspan x="29" y="48">命中计 violation</tspan>
+      <tspan x="29" y="66">pass 记入台账</tspan>
+      <tspan x="29" y="84">退出计 suppressed</tspan>
+    </text>
+  </g>
+
+  <!-- 自动与人工职责 -->
+  <g transform="translate(56 451)">
+    <rect width="60" height="21" rx="10.5" fill="#182820" stroke="#42694f"/>
+    <text x="30" y="15" class="dsh-chip dsh-green">自动</text>
+    <text x="78" y="15" class="dsh-copy">
+      归并 · 标记 ready · 注入 · 计数 · 复发即判 · 周期衰减 · rejected 按条件回到 candidate
+    </text>
+  </g>
+  <g transform="translate(56 476)">
+    <rect width="60" height="21" rx="10.5" fill="#302217" stroke="#846132"/>
+    <text x="30" y="15" class="dsh-chip dsh-gold">人工</text>
+    <text x="78" y="15" class="dsh-copy">
+      arm · reject · demote · archive · edit · revive · delete · 触发 /lessons-digest
+    </text>
+  </g>
+
+  <!-- 维护路径 -->
+  <path d="M56 511H533M647 511H1124" fill="none" stroke="#51443a" aria-hidden="true"/>
+  <text x="590" y="516" text-anchor="middle" font-size="12.5" font-weight="700"
+        letter-spacing="1.5" class="dsh-gold">维护路径</text>
+
+  <g transform="translate(56 526)">
+    <rect width="252" height="110" rx="14" class="dsh-panel"/>
+    <g aria-hidden="true">
+      <rect x="14" y="10" width="28" height="28" rx="8" class="dsh-tile"/>
+      <path transform="translate(20 16) scale(.666667)" class="dsh-icon" stroke="#ffbf59"
+            d="M2 12h4l3-8 5 16 3-8h5"/>
+    </g>
+    <text x="52" y="29" class="dsh-heading">降级</text>
+    <rect x="148" y="12" width="90" height="22" rx="11" fill="#302217" stroke="#846132"/>
+    <text x="193" y="27" class="dsh-chip dsh-gold">自动 + 人工</text>
+    <text class="dsh-copy">
+      <tspan x="16" y="53">v ≥ 3 · v + s ≥ 5 · 比率 ≥ 0.5</tspan>
+      <tspan x="16" y="70">复发时或周期检查时判定</tspan>
+      <tspan x="16" y="87">也可人工 demote</tspan>
+    </text>
+    <text x="16" y="102" font-size="11" class="dsh-muted">v、s 与比率口径以实际实现为准</text>
+  </g>
+
+  <g transform="translate(328 526)">
+    <rect width="252" height="110" rx="14" class="dsh-panel"/>
+    <g aria-hidden="true">
+      <rect x="14" y="10" width="28" height="28" rx="8" fill="#1f2d23" stroke="#42694f"/>
+      <g transform="translate(20 16) scale(.666667)" class="dsh-icon" stroke="#79e3a1">
+        <circle cx="12" cy="12" r="10"/>
+        <path d="M12 6v6l4 2"/>
+      </g>
+    </g>
+    <text x="52" y="29" class="dsh-heading">衰减标记</text>
+    <rect x="120" y="12" width="118" height="22" rx="11" fill="#182820" stroke="#42694f"/>
+    <text x="179" y="27" class="dsh-chip dsh-green">一次 pass 清标记</text>
+    <text class="dsh-copy">
+      <tspan x="16" y="53">suppressed === 0</tspan>
+      <tspan x="16" y="70">超过 decayDays（30 天）</tspan>
+      <tspan x="16" y="87">保持 armed，仅加标记</tspan>
+    </text>
+  </g>
+
+  <g transform="translate(600 526)">
+    <rect width="252" height="110" rx="14" class="dsh-panel"/>
+    <g aria-hidden="true">
+      <rect x="14" y="10" width="28" height="28" rx="8" class="dsh-tile"/>
+      <path transform="translate(20 16) scale(.666667)" class="dsh-icon" stroke="#ffbf59"
+            d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5"/>
+    </g>
+    <text x="52" y="29" class="dsh-heading">复活</text>
+    <rect x="132" y="12" width="106" height="22" rx="11" fill="#302217" stroke="#846132"/>
+    <text x="185" y="27" class="dsh-chip dsh-gold">不自动生效</text>
+    <text class="dsh-copy">
+      <tspan x="16" y="53">rejected 再报满 3 次</tspan>
+      <tspan x="16" y="70">自动回到 candidate</tspan>
+      <tspan x="16" y="87">保留已有证据</tspan>
+    </text>
+  </g>
+
+  <g transform="translate(872 526)">
+    <rect width="252" height="110" rx="14" class="dsh-panel"/>
+    <g aria-hidden="true">
+      <rect x="14" y="10" width="28" height="28" rx="8" fill="#2b2238" stroke="#71618f"/>
+      <path transform="translate(20 16) scale(.666667)" class="dsh-icon" stroke="#cfbfff"
+            d="M12 7v14M2 4h5c2 0 4 1 5 3 1-2 3-3 5-3h5v14h-5
+               c-2 0-4 1-5 3-1-2-3-3-5-3H2Z"/>
+    </g>
+    <text x="52" y="29" class="dsh-heading">蒸馏</text>
+    <rect x="164" y="12" width="74" height="22" rx="11" fill="#271f33" stroke="#71618f"/>
+    <text x="201" y="27" class="dsh-chip dsh-violet">人工触发</text>
+    <text class="dsh-copy">
+      <tspan x="16" y="53">运行 /lessons-digest</tspan>
+      <tspan x="16" y="70">差评与项目教训</tspan>
+      <tspan x="16" y="87">每次 ≤ 20 条</tspan>
+    </text>
+  </g>
+
+  <!-- 页脚：显式分成两行，不依赖 SVG 自动换行。 -->
+  <g transform="translate(56 646)">
+    <rect width="1068" height="50" rx="14" class="dsh-soft"/>
+    <rect x="6" y="12" width="3" height="26" rx="1.5"
+          fill="url(#dsh-loop-accent)" aria-hidden="true"/>
+    <text x="24" y="20" class="dsh-copy">
+      规则、教训流水与会话台账共用一个 SQLite 库（WAL；CAS 重放上限为 3 次）。
+    </text>
+    <text x="24" y="39" class="dsh-copy">
+      卡片数据使用官方 Typert Remote 命名空间 lessonLoopRules。
+    </text>
+  </g>
+</svg>

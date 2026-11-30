@@ -1,4 +1,4 @@
-// 规则读取接口（Typert Remote）的宿主侧直测：注册、四个方法的成功/拒绝分支，以及客户端
+// 规则读取接口（Typert Remote）的宿主侧直测：注册、五个方法的成功/拒绝分支，以及客户端
 // descriptor 与宿主 `@Remote` 标记的对质。端到端卡片链路在 test/client-data.test.ts。
 import { describe, it, vi } from "vitest";
 import assert from "node:assert/strict";
@@ -116,7 +116,7 @@ describe("证据页大小（设置项兜底）", () => {
 });
 
 describe("规则读取接口（官方 Typert Remote 源模式）", () => {
-  it("装进真 Context：四个方法都带 @Remote 标记，客户端 descriptor 逐项对质", () => {
+  it("装进真 Context：五个方法都带 @Remote 标记，客户端 descriptor 逐项对质", () => {
     const service = serviceOf(depsOf());
     const markers = remoteMethods(service)
       .map((marker) => marker.method)

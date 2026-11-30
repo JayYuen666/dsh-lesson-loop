@@ -1,7 +1,7 @@
 // 装载时序契约（真实 cordis + Loader）：**开机迁移必须发生在本条目 ACTIVE 之后**。
 //
 // 为什么值得一条独立集成测试：主机侧 `settings.describe()` 只投影 `entry.fiber.state === ACTIVE`
-// 的条目（harness packages/settings/settings/src/index.ts:305-306），而插件 `apply()` 跑在
+// 的条目（harness packages/settings/settings/src/index.ts），而插件 `apply()` 跑在
 // 自己那条 fiber 变 ACTIVE **之前**（harness vendor/cordis/src/fiber.ts 的状态机：`_execute` 结算后才
 // `_updateState`）。于是"在 apply 里同步读规则库"这条路径在真实宿主上拿到的是空投影 →
 // 端口判 unusable（lib/rules-namespace.ts 的 load）→ `commit` 不写（lib/lesson-store.ts 的 commit）

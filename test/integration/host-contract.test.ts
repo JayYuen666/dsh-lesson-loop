@@ -4,8 +4,8 @@
 //   1. 服务经官方 reflect 交出（`ctx.get`），而不是只被 `ctx.provide` 调用过；
 //   2. 另一枚条目用自己的 `inject: ["lessonLoop"]` 能解析到它——其他插件的上报路径靠的就是这条；
 //   3. 注入子 fiber 里交回的 disposer 被 cordis 的 effect 生命周期采纳（不采纳的形状会抛
-//      TypeError，见 installed @deepseek-ai/cordis/lib/types/fiber.d.ts:147-151），
-//      卸载后四条路由各自撤销；
+//      TypeError，见 installed @deepseek-ai/cordis/lib/types/fiber.d.ts），
+//      卸载后子 fiber 上的效应（页面策略 configure）各自撤销；
 //   4. 装载失败是舱壁内的失败：本包条目 FAILED 不外溢到同桌条目；
 //   5. `inject: ["settings"]` 这条硬依赖缺席时，条目停在等待态而不是带着 undefined 装下去。
 //
@@ -242,7 +242,7 @@ describe("真实 cordis 装载情况：lesson-loop 的服务契约", () => {
   });
 
   it(
-    "装载 ACTIVE：服务经官方 reflect 交出，规则读取接口的四个方法可用",
+    "装载 ACTIVE：服务经官方 reflect 交出，规则读取接口的五个方法可用",
     { timeout: 30_000 },
     async () => {
       const inst = await mount();
@@ -251,7 +251,7 @@ describe("真实 cordis 装载情况：lesson-loop 的服务契约", () => {
       const bus = inst.ctx.get("lessonLoop") as BusView | undefined;
       expect(bus?.report, "ctx.get 须交出带 report 的服务面").toBeTypeOf("function");
       const rules = inst.ctx.get("lessonLoopRules") as Record<string, unknown> | undefined;
-      for (const method of ["stats", "rules", "lessons", "ruleAction"]) {
+      for (const method of ["stats", "rules", "lessons", "ruleAction", "ruleDetail"]) {
         expect(rules?.[method], `远程读面缺 ${method}`).toBeTypeOf("function");
       }
     },

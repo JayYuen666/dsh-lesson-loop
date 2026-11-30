@@ -1,10 +1,10 @@
-// 规则库设置面的测试替身：复刻 0.2.1-alpha.2 dsh settings 服务对本插件要紧的三件事。
+// 规则库设置面的测试替身：复刻当前 dsh settings 服务对本插件要紧的三件事。
 //
-//   1. **注册是隐式的**：0.1.6 的 `settings.register(ns, schema, { base })` 已被宿主移除，
+//   1. **注册是隐式的**：早期宿主的 `settings.register(ns, schema, { base })` 已被宿主移除，
 //      命名空间 = profile 条目 id、可编辑字段 = 条目 Config 里标了 `.volatile()` 的那几项。
 //      本假件因此按「条目 id → 文档里那一层原文」建模，并用**本包真实导出的 Config**
 //      （host.ts 的 `plugin.Config`）经 standard-schema 解析（cordis 装载期走的就是这条
-//      路，vendor/cordis/src/fiber.ts:50-61）——`.default()` 底座、`.loose()` 吸收坏
+//      路，vendor/cordis/src/fiber.ts）——`.default()` 底座、`.loose()` 吸收坏
 //      `rules`、volatile 引用形态全都与宿主同源，不在测试里另抄一份默认值。
 //   2. `describe()` 一行给三样：`value`（解析后的当前值，volatile 引用已摊平成普通数据）、
 //      `user`（文档原文那一层，宿主用 projectForm(form, override) 投出来）、`revision`。
@@ -117,10 +117,10 @@ function mergeLayers(under: unknown, over: unknown): unknown {
 }
 
 /**
- * 摊平 volatile 引用（packages/settings/settings/src/schema.ts:10-17 plainConfig 同语义）：
+ * 摊平 volatile 引用（packages/settings/settings/src/schema.ts 的 plainConfig 同语义）：
  * 宿主 describe() 交给插件的 value 就是这样一份普通数据，引用本身不出这扇门。
  * 引用形态判定收窄到官方 `Volatile` 的**形状**：自有字符串键只有 `get` 一枚
- * （vendor/cosmokit/src/volatile.ts:9-11 的读取接口；写入挂在 symbol 键上，Object.keys
+ * （vendor/cosmokit/src/volatile.ts 的读取接口；写入挂在 symbol 键上，Object.keys
  * 看不见）。仅凭「带 get 方法」判引用会把恰好有 get 字段的普通配置对象误摊平。
  * 递归路径记进 WeakSet（回退式）：坏夹具里的自引用在路径上再次遇到时原样交回，
  * 不以栈溢出的形态炸；共享的非环引用在每次出现处各自摊平。
@@ -290,11 +290,11 @@ export function makeSettingsProvider(
 
   return {
     describe() {
-      // 0.2.1-alpha.2 的 describe() 只投影"条目存在且至少一个 volatile 字段"的那些行；本假件
+      // 当前宿主 describe() 只投影"条目存在且至少一个 volatile 字段"的那些行；本假件
       // 只服务本包条目，故恒给这一条（跨命名空间读 locale 因此落空 = 未装 client-locale）。
-      // 行形状就此是官方 `SettingsDescriptor`（installed dsh-settings/lib/types/index.d.ts:8-19，
+      // 行形状就此是官方 `SettingsDescriptor`（installed dsh-settings/lib/types/index.d.ts，
       // 必填 ns/autoGenerate/schema/value/revision/applies）：`ns` 是带 `brand` 标记的
-      // `SettingsNamespace`（types.d.ts:5），构造口只有官方 `brandString`（恒等函数），
+      // `SettingsNamespace`（types.d.ts），构造口只有官方 `brandString`（恒等函数），
       // 假件也不走 `as` 绕行。
       const ns = brandString<SettingsNamespace>(SETTINGS_NAMESPACE);
       counterFor(ns).loads += 1;

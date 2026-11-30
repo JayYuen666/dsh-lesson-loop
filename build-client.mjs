@@ -11,17 +11,27 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { rolldown } from "rolldown";
+import { parseAst } from "rolldown/parseAst";
 import { buildClientBundle } from "@jayyuen66/dsh-plugin-shared/lib/build-client";
 import {
   asRecord,
   invokedDirectly,
   writeArtifact,
 } from "@jayyuen66/dsh-plugin-shared/lib/build-artifacts";
+import { CARD_CSS } from "./src/client-styles.ts";
 
 // 再导出：测试按「脚本自己导出它用的工具」这一规则导入（见 test/build-client.test.ts）。
 export { singleEntryChunk } from "@jayyuen66/dsh-plugin-shared/lib/build-artifacts";
 
 const root = import.meta.dirname;
+
+/**
+ * 注入给 build-client 的解析器：产物里的 require 调用判据读 AST，不再扫文本。
+ * @param {string} code
+ * @param {string} id
+ * @returns {unknown}
+ */
+const parseClientBody = (code, id) => parseAst(code, { lang: "js" }, id);
 
 // 顶层读取带文件名上下文：报错只写 ENOENT 或 SyntaxError 不告诉读者是哪份文件；解析结果
 // 不是对象（顶层是数组/字符串）会静默退化成"只有基座的 external 清单"，一并拦下。
@@ -137,7 +147,11 @@ export async function buildClient() {
   return buildClientBundle({
     root,
     rolldown,
+    parseAst: parseClientBody,
     externals: clientExternals(),
+    stylesheets: {
+      "src/client-styles.ts": { text: () => CARD_CSS },
+    },
     minify: true,
     header: `${GENERATED_PREFIX} — edit src/*.ts, then run \`node build-client.mjs\`.`,
   });

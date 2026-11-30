@@ -6,11 +6,11 @@
 //
 // 预算取当前实测值上加约 25%：正常演进不该立刻改预算，翻倍一定顶穿。
 //
-// 不开 minify：压缩后 `from "@jayyuen66/dsh-plugin-shared/lib/record"` 这类说明符字符串会从
+// 不开 minify：压缩后 `from "@jayyuen66/dsh-plugin-shared/tool"` 这类说明符字符串会从
 // 产物里消失，外部化断言随之永远通过。省体积不值得废两道门。
 import { describe, it } from "vitest";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const pkgDir = path.resolve(import.meta.dirname, "..");
@@ -56,42 +56,15 @@ const BUDGETS: readonly (readonly [string, number])[] = [
   // 一次读 payload 集合做批间去重、裁剪失败后的缓存水位顺序）再涨到实测 273,254 B：
   // 新增的是计数器/批量删除/去重集合三段逻辑与建表触发器，没有新增外部化清单漏项
   // （build-host.test 的说明符断言仍绿）。预算按实测 + 约 0.3% 重定为 274,000 B。
-  ["host.js", 274_000],
+  // 把 shared 的 `/tool` 改为构建期拆成 `internal/tool/<module>` 的 external 子路径后实测
+  // 273,113 B；预算沿用 276,000 B 留约 1% 余量。这一轮不是新增判据，而是运行期不再经
+  // shared 的 barrel 加载工具面。
+  ["host.js", 276_000],
   // 规则读取接口迁到官方 Typert Remote 后，客户端多了一枚 descriptor/读取器（约 6 KB）。
   // shared 客户端行改为 external 并开启 minify 后实测 26,664 B；shared card-ui 的字节
   // 不再计入本产物，按实测 × 1.25 取整重定。
   ["client.js", 34_000],
 ];
-
-/**
- * `types/` 整目录的字节预算：`files` 里写的是整目录，声明体积就是下载成本。
- *
- * 实测 29,034 B（`removeComments` 之后；带注释时约 71 KB，其中绝大部分是注释）。
- * 取实测值上加约 25%，与上面两行 JS 产物同一种做法——它挡的是"注释或大查表重新混进发布物"。
- * 本轮涨的是 `LedgerRow` / `LedgerConsumedElsewhereError` / `settleLedgerNow` /
- * `hasLessons` / `close` / `RuleDetailReplyOrFailure` / `RuleRemoteActionName` 七处新导出面
- * （各带一段声明注释）。
- */
-const DECLARATION_BUDGET_BYTES = 37_000;
-
-/**
- * 目录（递归）下 `.d.ts` 的字节合计。
- *
- * @param dir - 目录绝对路径
- * @returns 字节合计
- */
-function declarationBytes(dir: string): number {
-  let total = 0;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      total += declarationBytes(full);
-    } else if (entry.name.endsWith(".d.ts")) {
-      total += readFileSync(full).byteLength;
-    }
-  }
-  return total;
-}
 
 describe("产物体积", () => {
   it.each(BUDGETS)("%s 不超过 %s 字节预算", (file, budget) => {
@@ -101,15 +74,6 @@ describe("产物体积", () => {
       `${file} 实测 ${bytes.toLocaleString("en-US")} B，超出预算 ` +
         `${budget.toLocaleString("en-US")} B：多半是某个切面塞进了大查表/字面量，` +
         `或外部化清单漏了一枚包导致整包内联。确属正常演进就改这里的预算常量，并写明理由。`,
-    );
-  });
-
-  it("types/ 声明总量不超出预算", () => {
-    const bytes = declarationBytes(path.join(pkgDir, "types"));
-    assert.ok(
-      bytes <= DECLARATION_BUDGET_BYTES,
-      `types/ 实测 ${bytes.toLocaleString("en-US")} B，超出预算 ` +
-        `${DECLARATION_BUDGET_BYTES.toLocaleString("en-US")} B。`,
     );
   });
 });

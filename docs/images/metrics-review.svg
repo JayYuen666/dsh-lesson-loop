@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="720" viewBox="0 0 1180 720" preserveAspectRatio="xMidYMid meet" overflow="hidden" class="dsh-lmr" role="img" aria-labelledby="dsh-lmr-title" aria-describedby="dsh-lmr-desc" xml:lang="en">
+  <title id="dsh-lmr-title">DSH PLUGIN · Metrics and review: recurrence counts real hits</title>
+  <desc id="dsh-lmr-desc">Three counters: violation means a scenario fired and the rule was broken; suppressed means it fired and was followed; samples is exposure where the rule was present but the scenario never fired. Recurrence is violation divided by violation plus suppressed; samples never enters the denominator. Demotion requires a positive suppressed, the violation threshold, enough real evidence, and the ratio threshold. A rule with zero suppressed is undeterminable and stays armed for a human; one pass clears the flag. The review desk offers arm, edit, reject, demote, archive and revive, while delete is only for archived or rejected cards and needs a second confirmation.</desc>
+  <defs>
+    <linearGradient id="dsh-lmr-bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#13100a"/><stop offset="100%" stop-color="#0e0c09"/></linearGradient>
+    <linearGradient id="dsh-lmr-accent" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#f7ad31"/><stop offset="100%" stop-color="#a78bfa"/></linearGradient>
+    <linearGradient id="dsh-lmr-top" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#f7ad31" stop-opacity=".55"/><stop offset="50%" stop-color="#a78bfa" stop-opacity=".55"/><stop offset="100%" stop-color="#f7ad31" stop-opacity=".55"/></linearGradient>
+    <linearGradient id="dsh-lmr-pill" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#f7ad31" stop-opacity=".16"/><stop offset="100%" stop-color="#a78bfa" stop-opacity=".10"/></linearGradient>
+    <linearGradient id="dsh-lmr-tile" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#f7ad31" stop-opacity=".20"/><stop offset="100%" stop-color="#c07b22" stop-opacity=".24"/></linearGradient>
+    <radialGradient id="dsh-lmr-glow-gold"><stop offset="0%" stop-color="#f7ad31" stop-opacity=".22"/><stop offset="100%" stop-color="#f7ad31" stop-opacity="0"/></radialGradient>
+    <radialGradient id="dsh-lmr-glow-violet"><stop offset="0%" stop-color="#a78bfa" stop-opacity=".14"/><stop offset="100%" stop-color="#a78bfa" stop-opacity="0"/></radialGradient>
+    <pattern id="dsh-lmr-grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M0.5 34V0.5H34" fill="none" stroke="#ffffff" stroke-opacity=".05"/></pattern>
+    <symbol id="dsh-lmr-gauge" viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0M12 18l4-5"/><circle cx="12" cy="18" r="1.5"/></symbol>
+    <symbol id="dsh-lmr-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+  </defs>
+  <style>
+    .dsh-lmr text{font-family:Inter,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+    .dsh-lmr .lmr-title,.dsh-lmr .lmr-section{fill:#f2f5fb;font-weight:700}.dsh-lmr .lmr-title{font-size:31px}.dsh-lmr .lmr-section{font-size:16px}
+    .dsh-lmr .lmr-brand{font-size:13px;font-weight:700;fill:url(#dsh-lmr-accent)}.dsh-lmr .lmr-sub{font-size:15px;fill:#aeb9cc}
+    .dsh-lmr .lmr-body{font-size:12.5px;fill:#d6deec}.dsh-lmr .lmr-note{font-size:11.5px;fill:#aeb9cc}.dsh-lmr .lmr-badge{font-size:12.5px;font-weight:600;fill:#79e3a1}
+    .dsh-lmr .lmr-label{font-size:11.5px;font-weight:700;fill:#f7ad31;letter-spacing:.4px}
+    .dsh-lmr .lmr-mono{font-family:ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-size:12px;fill:#f7ad31}.dsh-lmr .lmr-mono.lmr-formula{font-size:15px}
+    .dsh-lmr text.lmr-green{fill:#79e3a1}.dsh-lmr text.lmr-muted{fill:#aeb9cc}.dsh-lmr text.lmr-violet{fill:#cfbfff}
+    .dsh-lmr .lmr-panel{fill:#ffffff;fill-opacity:.045;stroke:#ffffff;stroke-opacity:.10}.dsh-lmr .lmr-card{fill:#ffffff;fill-opacity:.03;stroke:#ffffff;stroke-opacity:.07}
+    .dsh-lmr .lmr-chip{fill:url(#dsh-lmr-pill);stroke:#f7ad31;stroke-opacity:.35}.dsh-lmr .lmr-tile{fill:url(#dsh-lmr-tile);stroke:#f7ad31;stroke-opacity:.30}
+    .dsh-lmr .lmr-icon{fill:none;stroke:#f7ad31;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.dsh-lmr .lmr-icon.lmr-icon-ok{stroke:#79e3a1}
+    .dsh-lmr .lmr-violet-box{fill:#a78bfa;fill-opacity:.10;stroke:#a78bfa;stroke-opacity:.36}
+  </style>
+  <g aria-hidden="true"><rect width="1180" height="720" fill="url(#dsh-lmr-bg)"/><circle cx="1015" cy="0" r="330" fill="url(#dsh-lmr-glow-gold)"/><circle cx="0" cy="720" r="300" fill="url(#dsh-lmr-glow-violet)"/><rect width="1180" height="720" fill="url(#dsh-lmr-grid)"/><rect width="1180" height="3" fill="url(#dsh-lmr-top)"/></g>
+  <text x="56" y="45" class="lmr-brand">DSH PLUGIN · METRICS &amp; REVIEW</text><text x="56" y="84" class="lmr-title">Recurrence counts real hits</text>
+  <text x="56" y="117" class="lmr-sub">Three counters answer three questions; the machine flags, never promotes or archives.</text>
+  <g transform="translate(946 45)"><rect width="110" height="30" rx="15" class="lmr-chip"/><circle cx="17" cy="15" r="3.5" fill="#79e3a1"/><text x="28" y="19.5" class="lmr-badge">3 counters</text></g>
+  <g transform="translate(1072 34)" aria-hidden="true"><rect width="52" height="52" rx="16" class="lmr-tile"/><use href="#dsh-lmr-gauge" x="14" y="11" width="24" height="24" class="lmr-icon"/></g>
+
+  <g transform="translate(56 152)"><rect width="700" height="516" rx="18" class="lmr-panel"/>
+    <text x="20" y="32" class="lmr-section">Three counters</text><text x="680" y="32" text-anchor="end" class="lmr-note">one question each</text>
+    <g transform="translate(20 52)"><rect width="212" height="108" rx="12" class="lmr-card"/><text x="16" y="26" class="lmr-mono">violation</text><text x="16" y="50" class="lmr-body">Scenario fired and the <tspan x="16" dy="18">rule was broken.</tspan></text><text x="16" y="92" class="lmr-note">counts violations</text></g>
+    <g transform="translate(244 52)"><rect width="212" height="108" rx="12" class="lmr-card"/><text x="16" y="26" class="lmr-mono lmr-green">suppressed</text><text x="16" y="50" class="lmr-body">Scenario fired and the <tspan x="16" dy="18">rule was followed.</tspan></text><text x="16" y="92" class="lmr-note">written by pass()</text></g>
+    <g transform="translate(468 52)"><rect width="212" height="108" rx="12" class="lmr-card"/><text x="16" y="26" class="lmr-mono lmr-muted">samples</text><text x="16" y="50" class="lmr-body">Rule was present and <tspan x="16" dy="18">not violated.</tspan></text><text x="16" y="92" class="lmr-note">exposure, never a denominator</text></g>
+    <g transform="translate(20 176)"><rect width="660" height="72" rx="12" class="lmr-card"/><text x="16" y="26" class="lmr-label">RECURRENCE</text><text x="16" y="52" class="lmr-mono lmr-formula">violation / (violation + suppressed)</text><text x="644" y="52" text-anchor="end" class="lmr-note">samples never enter it</text></g>
+    <g transform="translate(20 264)"><rect width="660" height="132" rx="12" class="lmr-card"/><text x="16" y="26" class="lmr-label">ALL FOUR DEMOTION GATES</text>
+      <use href="#dsh-lmr-check" x="16" y="45" width="14" height="14" class="lmr-icon lmr-icon-ok"/><text x="38" y="56" class="lmr-mono lmr-green">suppressed &gt; 0</text>
+      <use href="#dsh-lmr-check" x="16" y="71" width="14" height="14" class="lmr-icon"/><text x="38" y="82" class="lmr-mono">violation ≥ demoteThreshold</text>
+      <use href="#dsh-lmr-check" x="276" y="45" width="14" height="14" class="lmr-icon"/><text x="298" y="56" class="lmr-mono">violation + suppressed ≥ demoteMinSamples</text>
+      <use href="#dsh-lmr-check" x="276" y="71" width="14" height="14" class="lmr-icon"/><text x="298" y="82" class="lmr-mono">ratio ≥ demoteRatio</text>
+      <text x="16" y="112" class="lmr-note">All four → auto-demote for review; thin evidence never demotes.</text>
+    </g>
+    <g transform="translate(20 412)"><rect width="660" height="84" rx="12" class="lmr-card"/><text x="16" y="25" class="lmr-label lmr-violet">UNDETERMINABLE</text><text x="16" y="48" class="lmr-note">suppressed = 0, and either decayDays elapsed or violations reached demoteThreshold. <tspan x="16" dy="18">Stays armed for a human; one pass clears the flag.</tspan></text></g>
+  </g>
+
+  <g transform="translate(784 152)"><rect width="340" height="516" rx="18" class="lmr-panel"/>
+    <text x="20" y="32" class="lmr-section">Rule review desk</text><text x="20" y="60" class="lmr-body">Each rule is its own card; an armed card <tspan x="20" dy="18">shows violations / followed / exposed live.</tspan></text>
+    <text x="20" y="110" class="lmr-label">SIX ACTIONS</text>
+    <g text-anchor="middle">
+      <rect x="20" y="122" width="92" height="30" rx="8" class="lmr-chip"/><text x="66" y="141" class="lmr-mono">arm</text><rect x="124" y="122" width="92" height="30" rx="8" class="lmr-chip"/><text x="170" y="141" class="lmr-mono">edit</text><rect x="228" y="122" width="92" height="30" rx="8" class="lmr-chip"/><text x="274" y="141" class="lmr-mono">reject</text>
+      <rect x="20" y="160" width="92" height="30" rx="8" class="lmr-chip"/><text x="66" y="179" class="lmr-mono">demote</text><rect x="124" y="160" width="92" height="30" rx="8" class="lmr-chip"/><text x="170" y="179" class="lmr-mono">archive</text><rect x="228" y="160" width="92" height="30" rx="8" class="lmr-chip"/><text x="274" y="179" class="lmr-mono">revive</text>
+    </g>
+    <g transform="translate(20 208)"><rect width="300" height="88" rx="12" class="lmr-violet-box"/><text x="16" y="26" class="lmr-mono lmr-violet">delete</text><text x="16" y="48" class="lmr-note lmr-violet">only archived / rejected cards; <tspan x="16" dy="18">permanent, second click to confirm.</tspan></text></g>
+    <text x="20" y="328" class="lmr-label">THE MACHINE NEVER PROMOTES</text>
+    <text x="20" y="352" class="lmr-body">Thresholds only mark a candidate ready; <tspan x="20" dy="18">armed comes from a human arm.</tspan> <tspan x="20" dy="18">A rejected rule at reviveThreshold returns</tspan> <tspan x="20" dy="18">to candidate; arming it still needs a person.</tspan></text>
+    <path d="M20 436H320" fill="none" stroke="#ffffff" stroke-opacity=".10"/>
+    <text x="20" y="460" class="lmr-note">Demote, archive and revive never decide for <tspan x="20" dy="18">you; a rule going live stays in human hands.</tspan></text>
+  </g>
+</svg>

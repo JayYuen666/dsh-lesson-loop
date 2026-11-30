@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { createRulesReader } from "../src/rules-reader.ts";
 import { RULES_REMOTE_NAMESPACE } from "../lib/rules-shape.ts";
 
-/** 一次成功回执的命名空间宿主服务（四个方法齐全，`isRulesNamespace` 才认）。 */
+/** 一次成功回执的命名空间宿主服务（五个方法齐全，`isRulesNamespace` 才认）。 */
 function namespaceOf(statsValue: Record<string, unknown>): Record<string, unknown> {
   return {
     stats: async () => ({ ok: true, value: statsValue }),

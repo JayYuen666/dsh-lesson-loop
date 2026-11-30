@@ -2,6 +2,14 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The deviations below are deliberate: version headings carry no release date (publish times are recorded by the registry — `npm view <package> time`), and a release may add sections beyond the standard six, such as `Not changed, deliberately`.
 
+## 0.1.18
+
+Moved to the shared 0.3.1 runtime entry points (`./tool` / `./client`) and rebuilt host through `toolImportTransform`, so `/tool` is split into `internal/tool/*` instead of being inlined; the client build still externalises `/client` via `dsh.client.external`. Local copies of `arrayOf`, `isEnoent` and `truncateCodePoints` now come from shared (`unknownArray` stays as a re-export alias); the rule-card draft state uses shared `useCardDraft`. `@deepseek-ai/dsh-fs-patch` and `@rolldown/plugin-transform-imports` were added to devDependencies (peer window kept in step). Rule storage, digest and gate behaviour are unchanged.
+
+Publishing surface: `types/` declarations are no longer generated or shipped; `exports["."]` is a plain runtime mapping, and `check` / `prepack` no longer run `build:types`. A new `tsconfig.host.json` keeps the no-DOM check for `host.ts` / `lib/**` now that the declaration build no longer carries it.
+
+- 客户端的样式注入迁到 `meta.stylesheets`，客户端不再自行追加 `<style>` 节点。
+
 ## 0.1.17
 
 会话结算台账与规则读取链的评审修复：台账队列的取走/回滚语义、schema v2 就地迁移、revision 自愈、分批导入与连接释放；ruleDetail 的 400/404/500 分流、证据单条/整页字节上限与可信位、命名空间守卫数据表化、候选卡 cwd。设置卡与门禁行为不变。
