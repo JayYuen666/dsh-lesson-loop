@@ -34,9 +34,11 @@ vi.mock("node:fs", async (importOriginal) => {
 
 describe("readJsonl 读侧窗口", () => {
   let scratch: string;
+
   beforeEach(() => {
     scratch = mkdtempSync(path.join(tmpdir(), "lesson-jsonl-"));
   });
+
   afterEach(() => {
     fsHook.mode = "";
     fsHook.file = "";

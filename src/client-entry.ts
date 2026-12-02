@@ -1359,6 +1359,10 @@ function LlcCard(props: LlcCardProps): ReactNode {
     }
     setBusy(true);
     setSaveError(null);
+    // 发起保存那一刻的越界集：写请求在途期间字段仍可编辑，这期间新上报的越界草稿
+    // 不能因为「保存成功」被 clear 连带抹掉。`clear(guard)` 按引用判「期间有没有人上报过」，
+    // 不一致就整次作废（集合与 resetToken 都不动），用户的新草稿与保存门禁一起保住。
+    const invalidAtSubmit = invalid.fields;
     try {
       // 一次原子提交：全部改动共用一个 revision 栅栏（snap.revision 是本次读到的那个）。
       // 被拒（false）时**保留草稿**并出错误条——旧实现只看 reject、把 false 当成功、
@@ -1380,7 +1384,7 @@ function LlcCard(props: LlcCardProps): ReactNode {
         }
         return next;
       });
-      invalid.clear();
+      invalid.clear({ guard: invalidAtSubmit });
       void reloadStats(reader, { t, setStats, setStatsError });
     } catch (error) {
       setBusy(false);

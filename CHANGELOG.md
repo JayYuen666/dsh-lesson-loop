@@ -2,6 +2,14 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The deviations below are deliberate: version headings carry no release date (publish times are recorded by the registry — `npm view <package> time`), and a release may add sections beyond the standard six, such as `Not changed, deliberately`.
 
+## 0.1.19
+
+shared moves to `^0.3.3` through the catalog (both READMEs follow); the dev-toolchain catalog and CI move to the current pins (oxfmt 0.81.0 / oxlint 1.96.0 / vite 8.4.1, pnpm 12.25.1).
+
+Rule-card saves no longer clear out-of-range state unconditionally. `useInvalidFields().clear()` now takes `{ guard }`: the card captures `const invalidAtSubmit = invalid.fields` before the write request and passes it on success. While the request is in flight the fields stay editable, so a value typed in that window is reported against a new set — the reference changes, the whole clear is skipped (neither the set nor `resetToken` moves), and both the new draft and the save gate survive. An unchanged set clears as before. The parameter is an options object, not a positional one, because `<button onClick={state.clear}>` would pass the React event as the first argument.
+
+- The card's own CSS moves to shared's `--dsu-*` tokens (`--dsu-line`, `--dsu-surface`, `--dsu-text-tertiary`), so rule borders, backgrounds and tertiary text follow the same light/dark scale as the shared card instead of each picking a host alias.
+
 ## 0.1.18
 
 Moved to the shared 0.3.1 runtime entry points (`./tool` / `./client`) and rebuilt host through `toolImportTransform`, so `/tool` is split into `internal/tool/*` instead of being inlined; the client build still externalises `/client` via `dsh.client.external`. Local copies of `arrayOf`, `isEnoent` and `truncateCodePoints` now come from shared (`unknownArray` stays as a re-export alias); the rule-card draft state uses shared `useCardDraft`. `@deepseek-ai/dsh-fs-patch` and `@rolldown/plugin-transform-imports` were added to devDependencies (peer window kept in step). Rule storage, digest and gate behaviour are unchanged.

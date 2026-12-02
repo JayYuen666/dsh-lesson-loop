@@ -129,6 +129,7 @@ describe("migrateToDb：规则库那一半", () => {
 
   it("没有旧规则源（legacy=null）时不动任何一块", () => {
     const db = openDb({ path: file });
+
     expect(db).not.toBeNull();
     expect(migrateToDb({ db: db!, legacy: null, eventsFile: events })).toBe(false);
     expect(db?.rulesCount()).toBe(0);
@@ -137,6 +138,7 @@ describe("migrateToDb：规则库那一半", () => {
   it("旧端口读不懂（usable:false）→ 不搬也不回写（等人工修）", () => {
     const db = openDb({ path: file });
     const legacy = fakeLegacy({ read: () => ({ revision: 1, cards: [], usable: false }) });
+
     expect(migrateToDb({ db: db!, legacy, eventsFile: events })).toBe(false);
     expect(legacy.saves).toBe(0);
     expect(logged()).toHaveLength(0);
@@ -145,6 +147,7 @@ describe("migrateToDb：规则库那一半", () => {
   it("旧位本来就是空数组 → 什么都不做", () => {
     const db = openDb({ path: file });
     const legacy = fakeLegacy({ read: () => ({ revision: 1, cards: [], usable: true }) });
+
     expect(migrateToDb({ db: db!, legacy, eventsFile: events })).toBe(false);
     expect(legacy.saves).toBe(0);
   });
@@ -154,6 +157,7 @@ describe("migrateToDb：规则库那一半", () => {
     const legacy = fakeLegacy({
       read: () => ({ revision: 7, cards: [card({ id: "a" }), card({ id: "b" })], usable: true }),
     });
+
     expect(migrateToDb({ db: db!, legacy, eventsFile: events })).toBe(true);
     expect(db?.rulesCount()).toBe(2);
     expect(legacy.saves).toBe(0);
@@ -165,6 +169,7 @@ describe("migrateToDb：规则库那一半", () => {
     const legacy = fakeLegacy({
       read: () => ({ revision: 2, cards: [card({ id: "stale" })], usable: true }),
     });
+
     // 返 false 是**新语义**：这个返回值只回答"动过没有"。库里已有规则时迁移整块跳过，
     // 一张卡都没搬，所以不是 touched——旧实现拿 `rulesCount() > 0` 当成功，导致"库本来
     // 就非空"与"这一轮真搬成了"两种情形说同一句话。
@@ -180,6 +185,7 @@ describe("migrateToDb：规则库那一半", () => {
     side.exec("DROP TABLE rules");
     side.close();
     const legacy = fakeLegacy();
+
     expect(migrateToDb({ db: db!, legacy, eventsFile: events })).toBe(false);
     expect(legacy.saves).toBe(0);
     expect(loggedText()).toContain("rule migration failed:");
@@ -194,6 +200,7 @@ describe("migrateToDb：规则库那一半", () => {
         usable: true,
       }),
     });
+
     expect(migrateToDb({ db: db!, legacy, eventsFile: events })).toBe(false);
     expect(db?.rulesCount()).toBe(0);
     expect(legacy.saves).toBe(0);
@@ -211,6 +218,7 @@ describe("migrateToDb：规则库那一半", () => {
       saves += 1;
       return "conflict";
     });
+
     expect(migrateToDb({ db: db!, legacy, eventsFile: events })).toBe(false);
     expect(saves).toBe(3);
     expect(loggedText()).toContain("rule migration gave up after repeated revision conflicts");
@@ -224,6 +232,7 @@ describe("migrateToDb：规则库那一半", () => {
         throw new Error("read failed");
       },
     });
+
     expect(migrateToDb({ db: db!, legacy, eventsFile: events })).toBe(false);
     expect(db?.rulesCount()).toBe(0);
     expect(legacy.saves).toBe(0);
@@ -251,6 +260,7 @@ describe("migrateToDb：流水那一半", () => {
     const db = openDb({ path: file });
     db?.lessons.append(lesson({ signature: "kept" }), 0);
     writeFileSync(events, `${JSON.stringify(lesson({ signature: "legacy" }))}\n`, "utf8");
+
     expect(migrateToDb({ db: db!, legacy: null, eventsFile: events })).toBe(true);
     expect(db?.lessons.count()).toBe(2);
     expect(db?.lessons.recent().map((row) => row.signature)).toStrictEqual(["kept", "legacy"]);
@@ -277,6 +287,7 @@ describe("migrateToDb：流水那一半", () => {
       END;
     `);
     side.close();
+
     expect(migrateToDb({ db: db!, legacy: null, eventsFile: events })).toBe(false);
     expect(db?.lessons.count()).toBe(0);
     expect(existsSync(events)).toBe(true);
@@ -286,6 +297,7 @@ describe("migrateToDb：流水那一半", () => {
     const side2 = new DatabaseSync(file);
     side2.exec("DROP TRIGGER reject_lesson");
     side2.close();
+
     expect(migrateToDb({ db: db!, legacy: null, eventsFile: events })).toBe(true);
     expect(db?.lessons.recent().map((row) => row.signature)).toStrictEqual([
       "new",
@@ -300,8 +312,11 @@ describe("migrateToDb：流水那一半", () => {
     const db = openDb({ path: file });
     writeFileSync(events, `${JSON.stringify(lesson({ signature: "a" }))}\n`, "utf8");
     writeFileSync(`${events}.bak`, "上一轮备份\n", "utf8");
+
     expect(migrateToDb({ db: db!, legacy: null, eventsFile: events })).toBe(true);
+
     db?.lessons.append(lesson({ signature: "new" }), 0);
+
     expect(migrateToDb({ db: db!, legacy: null, eventsFile: events })).toBe(false);
     expect(db?.lessons.count()).toBe(2);
     expect(existsSync(events)).toBe(true);
@@ -309,6 +324,7 @@ describe("migrateToDb：流水那一半", () => {
 
   it("库空但没有旧文件 → 什么都不做", () => {
     const db = openDb({ path: file });
+
     expect(migrateToDb({ db: db!, legacy: null, eventsFile: events })).toBe(false);
     expect(db?.lessons.count()).toBe(0);
   });
@@ -328,6 +344,7 @@ describe("migrateToDb：流水那一半", () => {
       ].join("\n"),
       "utf8",
     );
+
     expect(migrateToDb({ db: db!, legacy: null, eventsFile: events })).toBe(true);
     expect(db?.lessons.count()).toBe(2);
     expect(db?.lessons.recent().map((row) => row.signature)).toStrictEqual(["a", "b"]);
@@ -343,6 +360,7 @@ describe("migrateToDb：流水那一半", () => {
       ["{", "null", JSON.stringify({ category: 1, signature: "bad" })].join("\n"),
       "utf8",
     );
+
     expect(migrateToDb({ db: db!, legacy: null, eventsFile: events })).toBe(false);
     expect(db?.lessons.count()).toBe(0);
     expect(existsSync(events)).toBe(true);
@@ -354,6 +372,7 @@ describe("migrateToDb：流水那一半", () => {
     const db = openDb({ path: file });
     writeFileSync(events, `${JSON.stringify(lesson({ signature: "a" }))}\n`, "utf8");
     writeFileSync(`${events}.bak`, "上一轮备份\n", "utf8");
+
     expect(migrateToDb({ db: db!, legacy: null, eventsFile: events })).toBe(true);
     expect(db?.lessons.count()).toBe(1);
     expect(readFileSync(events, "utf8")).toContain('"a"');
@@ -382,6 +401,7 @@ describe("migrateToDb：流水那一半", () => {
       END;
     `);
     side.close();
+
     expect(migrateToDb({ db: db!, legacy: null, eventsFile: events })).toBe(false);
     expect(db?.lessons.count()).toBe(0);
     expect(existsSync(events)).toBe(true);
@@ -411,6 +431,7 @@ describe("migrateToDb：流水那一半", () => {
       END;
     `);
     side.close();
+
     expect(migrateToDb({ db: db!, legacy: null, eventsFile: events })).toBe(false);
     expect(db?.lessons.count()).toBe(MIGRATION_IMPORT_BATCH);
     expect(existsSync(events)).toBe(true);
@@ -424,6 +445,7 @@ describe("migrateToDb：流水那一半", () => {
     const side = new DatabaseSync(file);
     side.exec("DROP TABLE lessons");
     side.close();
+
     expect(() => migrateToDb({ db: db!, legacy: null, eventsFile: events })).not.toThrow();
     expect(migrateToDb({ db: db!, legacy: null, eventsFile: events })).toBe(false);
     // 迁移标记在 meta 表里（不依赖 lessons 表）；现在先读一次 payload 集合做批间去重，
@@ -444,6 +466,7 @@ describe("migrateToDb：流水那一半", () => {
     } finally {
       renameFailure.enabled = false;
     }
+
     expect(db?.lessons.count()).toBe(1);
     expect(loggedText()).toContain("lesson migration failed:");
     expect(loggedText()).toContain("EPERM");

@@ -81,7 +81,7 @@ dsh plugin --profile web add @jayyuen66/dsh-lesson-loop
 
 如果你的 profile 用 pnpm `overrides` 把 `@jayyuen66/dsh-plugin-shared` 钉在某个版本，那个钉住的值必须不低于本包声明的版本。钉得更低就会装到一份缺少运行期所导入名字的副本，宿主起来时报 `N entries did not activate` 并附一句 `does not provide an export named ...`——包装得上、永远不加载，而任何单仓 CI 都看不见。
 
-bundle 顺序也会决定这件事：alpha.3 起，多个 bundle 插入同名 `dsh-plugin-shared` 行时，由 `dsh.profile.bundles` 里最靠前且声明该依赖的 bundle 决定加载哪份。请让最终拿到的那份不低于本包声明的版本；混装新旧插件时先统一升级。 本版起的客户端样式表（`meta.stylesheets`）与 `ProgressBar` 需要 shared `0.3.2` 或更晚；`^0.3.1` 的范围只为兼容旧插件，发布与单仓 CI 请以 `0.3.2` 作为实际下限。
+bundle 顺序也会决定这件事：alpha.3 起，多个 bundle 插入同名 `dsh-plugin-shared` 行时，由 `dsh.profile.bundles` 里最靠前且声明该依赖的 bundle 决定加载哪份。请让最终拿到的那份不低于本包声明的版本；混装新旧插件时先统一升级。 本版起的客户端样式表（`meta.stylesheets`）、`ProgressBar` 与保存回路的 `useInvalidFields.clear({ guard })` 需要 shared `0.3.3` 或更晚；`^0.3.1` / `^0.3.2` 的范围只为兼容旧插件，发布与单仓 CI 请以 `0.3.3` 作为实际下限。
 
 ## <img src="https://api.iconify.design/lucide/circle-check.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 确认它真的在工作
 

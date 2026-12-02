@@ -193,10 +193,13 @@ describe("装载时序：开机迁移只在本条目 ACTIVE 之后读规则库",
     // 门控保真度：这一层假件必须真的复刻 harness 判据（非 ACTIVE 投不出本条目），
     // 否则上面的时序断言只是自证。合成状态直验，不依赖插件的行为。
     const notActive = gateDescribe(provider, [], () => 1);
+
     expect(notActive.describe(), "门控可信：条目非 ACTIVE 时 describe() 必须投空").toStrictEqual(
       [],
     );
+
     const active = gateDescribe(provider, [], () => 2);
+
     expect(active.describe(), "门控可信：ACTIVE 时照常投影").toHaveLength(1);
 
     // 时序断言：插件对规则库的每一次读都必须发生在本条目 ACTIVE 之后
@@ -212,9 +215,12 @@ describe("装载时序：开机迁移只在本条目 ACTIVE 之后读规则库",
     const dbPath = path.join(scratch, "data", ENTRY_ID, "lesson-loop.db");
     const db = LessonDb.open({ path: dbPath });
     readDb = db;
+
     expect(db, "迁移后库文件须可打开").not.toBeNull();
+
     const rows = db === null ? [] : [...db.rules.load().cards];
     const signatures = rows.map((row) => row.signature);
+
     expect(signatures, "两条路径型碎片必须折成一张类别级稳定卡").toStrictEqual([STABLE_SIGNATURE]);
     expect(rows[0]?.occurrences, "归并累加观察次数").toBe(4);
     expect(

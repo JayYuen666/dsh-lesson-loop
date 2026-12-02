@@ -1,6 +1,6 @@
 {
   "name": "@jayyuen66/dsh-lesson-loop",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "description": "Self-evolution lesson loop for dsh: unified lesson bus (danger-guard / quality-gate / session-rescue reporters) + rule cards with human-confirmed promotion, violation/suppressed measurement, and decay. Host half provides the 'lessonLoop' service; client half renders the review card.",
   "keywords": [
     "cordis",
@@ -142,7 +142,7 @@
     "dsh": "^0.2.3-alpha.3",
     "node": "^24.22.3 || >=26.13.1"
   },
-  "packageManager": "pnpm@12.11.2",
+  "packageManager": "pnpm@12.25.1",
   "dsh": {
     "manifestVersion": 1,
     "bundle": {

@@ -180,6 +180,7 @@ describe("open 的失败面", () => {
     } finally {
       closeSpy.mockRestore();
     }
+
     expect(loggedText()).toContain("rule database close failed:");
     expect(loggedText()).toContain("关闭炸了");
     expect(loggedText()).toContain(DB_UNAVAILABLE);
@@ -188,12 +189,14 @@ describe("open 的失败面", () => {
   it("新库：建表 + meta 两键 + revision 0；再开一次不重置（INSERT OR IGNORE 幂等）", () => {
     const file = path.join(dir, "nested", LESSON_DB_FILE);
     const db = openDb({ path: file });
+
     expect(db).not.toBeNull();
     expect(db?.revision()).toBe(0);
     expect(db?.rulesCount()).toBe(0);
     expect(db?.lessonsCount()).toBe(0);
 
     const again = openDb({ path: file });
+
     expect(again?.revision()).toBe(0);
     expect(logged()).toHaveLength(0);
   });
@@ -201,6 +204,7 @@ describe("open 的失败面", () => {
   it.skipIf(process.platform === "win32")("新库文件在 POSIX 上收紧到 0600", () => {
     const file = path.join(dir, "nested", LESSON_DB_FILE);
     openDb({ path: file })?.close();
+
     // statSync 的 mode 低 12 位是权限位；取低 10 位避免 bitwise 规则。
     expect(statSync(file).mode % 0o1000).toBe(0o600);
   });
@@ -208,14 +212,18 @@ describe("open 的失败面", () => {
   it("meta.revision 坏值/缺行都回落 0（多一次冲突重放也只是重放）", () => {
     const file = path.join(dir, LESSON_DB_FILE);
     const db = openDb({ path: file, now: () => t0 });
+
     expect(db).not.toBeNull();
 
     const side = raw(file);
     side.prepare("UPDATE meta SET value = ? WHERE key = 'revision'").run("not-a-number");
+
     expect(db?.revision()).toBe(0);
 
     side.prepare("DELETE FROM meta WHERE key = 'revision'").run();
+
     expect(db?.revision()).toBe(0);
+
     side.close();
   });
 });
@@ -237,6 +245,7 @@ describe("规则库端口：读坏行的三种形态都退 usable:false", () => 
 
   it("空库读：usable:true + revision 0 + 零卡", () => {
     const db = openDb({ path: file });
+
     expect(db?.rules.load()).toStrictEqual({ revision: 0, cards: [], usable: true });
   });
 
@@ -248,6 +257,7 @@ describe("规则库端口：读坏行的三种形态都退 usable:false", () => 
         "INSERT INTO rules(id, project, status, updated_at, payload) VALUES('r1','p','armed',0,'{')",
       )
       .run();
+
     expect(db?.rules.load()).toStrictEqual({ revision: -1, cards: [], usable: false });
     expect(loggedText()).toContain("rule library unreadable: malformed payload");
   });
@@ -260,6 +270,7 @@ describe("规则库端口：读坏行的三种形态都退 usable:false", () => 
         "INSERT INTO rules(id, project, status, updated_at, payload) VALUES('r1','p','armed',0,'{\"foo\":1}')",
       )
       .run();
+
     expect(db?.rules.load().usable).toBe(false);
     expect(loggedText()).toContain("rule library unreadable: row is not a rule card");
   });
@@ -273,6 +284,7 @@ describe("规则库端口：读坏行的三种形态都退 usable:false", () => 
         "INSERT INTO rules(id, project, status, updated_at, payload) VALUES('r1','p','armed',0,CAST(x'00' AS BLOB))",
       )
       .run();
+
     expect(db?.rules.load().usable).toBe(false);
     expect(loggedText()).toContain("rule library unreadable: non-text payload");
   });
@@ -281,8 +293,10 @@ describe("规则库端口：读坏行的三种形态都退 usable:false", () => 
     const db = openDb({ path: file });
     const side = raw(file);
     side.exec("DROP TABLE rules");
+
     expect(db?.rules.load().usable).toBe(false);
     expect(loggedText()).toContain("rule read failed:");
+
     side.close();
   });
 });
@@ -310,6 +324,7 @@ describe("规则库端口：带 revision 的整片写", () => {
     const outcomes = await Promise.all(
       [-1, 1.5, Number.NaN].map((revision) => db.rules.save([card()], revision)),
     );
+
     expect(outcomes).toStrictEqual(["rejected", "rejected", "rejected"]);
     expect(db.rulesCount()).toBe(0);
     expect(db.revision()).toBe(0);
@@ -319,11 +334,13 @@ describe("规则库端口：带 revision 的整片写", () => {
   it("首写：逐卡 upsert + revision+1；读回的卡与写进去的逐字段相同", async () => {
     const db = openDb({ path: file, now: () => t0 });
     const write = await db?.rules.save([card(), card({ id: "r2", status: "candidate" })], 0);
+
     expect(write).toBe("persisted");
     expect(db?.rulesCount()).toBe(2);
     expect(db?.revision()).toBe(1);
 
     const read = db?.rules.load();
+
     expect(read?.usable).toBe(true);
     expect(read?.revision).toBe(1);
     expect(read?.cards.map((row) => row.id).toSorted()).toStrictEqual(["r1", "r2"]);
@@ -333,6 +350,7 @@ describe("规则库端口：带 revision 的整片写", () => {
     const db = openDb({ path: file, now: () => t0 });
     await db?.rules.save([card(), card({ id: "r2" })], 0);
     const outcome = await db?.rules.save([card({ id: "r1", occurrences: 9 })], 1);
+
     expect(outcome).toBe("persisted");
     expect(db?.rulesCount()).toBe(1);
     expect(db?.rules.load().cards[0]?.occurrences).toBe(9);
@@ -343,6 +361,7 @@ describe("规则库端口：带 revision 的整片写", () => {
     const db = openDb({ path: file });
     await db?.rules.save([card()], 0);
     const outcome = await db?.rules.save([card({ id: "r3" })], 0);
+
     expect(outcome).toBe("conflict");
     expect(db?.rulesCount()).toBe(1);
     expect(db?.revision()).toBe(1);
@@ -354,6 +373,7 @@ describe("规则库端口：带 revision 的整片写", () => {
     // JSON.stringify 遇 BigInt 抛 TypeError：位置在 BEGIN IMMEDIATE 之后，必然会走到回滚。
     const poison = card({ id: "poison", occurrences: 10n as unknown as number });
     const outcome = await db?.rules.save([card(), poison], 1);
+
     expect(outcome).toBe("rejected");
     expect(db?.rulesCount()).toBe(1);
     expect(db?.revision()).toBe(1);
@@ -366,8 +386,10 @@ describe("规则库端口：带 revision 的整片写", () => {
     side.exec("DROP TABLE meta");
     side.exec("DROP TABLE rules");
     const outcome = await db?.rules.save([card()], 0);
+
     expect(outcome).toBe("rejected");
     expect(loggedText()).toContain("rules write failed:");
+
     side.close();
   });
 });
@@ -389,8 +411,10 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
 
   it("追加两条：全量读、按 project 读、limit 取尾部、count 同步", () => {
     const db = openDb({ path: file });
+
     // 空批次是迁移的合法前置（文件里一条都归一不出来时调用方会先拦，但 API 本身仍应返回 0）。
     expect(db?.importLessons([])).toBe(0);
+
     db?.lessons.append(lesson({ signature: "a", project: "p1" }), 0);
     db?.lessons.append(lesson({ signature: "b", project: "p2" }), 0);
     db?.lessons.append(lesson({ signature: "c", project: "p1" }), 0);
@@ -406,10 +430,12 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
     const big = lesson({ signature: "old", detail: "x".repeat(2000) });
     db?.lessons.append(big, 0);
     db?.lessons.append(lesson({ signature: "new", detail: "small" }), 0);
+
     expect(db?.lessons.count()).toBe(2);
 
     // 1KB 上限：2000 字符的老行必须被裁掉，新的留下。
     db?.lessons.append(lesson({ signature: "trigger", detail: "tiny" }), 1024);
+
     expect(db?.lessons.count()).toBe(2);
     expect(db?.lessons.recent().map((row) => row.signature)).toStrictEqual(["new", "trigger"]);
   });
@@ -419,8 +445,11 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
     // 1000 个汉字 ≈ 3000 字节；旧实现按 LENGTH(TEXT) 只算 1000 字符，2000 上限会把它留下。
     const big = lesson({ signature: "big-zh", detail: "汉".repeat(1000) });
     db?.lessons.append(big, 2000);
+
     expect(db?.lessons.count()).toBe(1);
+
     db?.lessons.append(lesson({ signature: "small", detail: "x" }), 2000);
+
     expect(db?.lessons.count()).toBe(1);
     expect(db?.lessons.recent().map((row) => row.signature)).toStrictEqual(["small"]);
     expect(Buffer.byteLength(JSON.stringify(big), "utf8")).toBeGreaterThan(2000);
@@ -443,6 +472,7 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
       };
     };
     const before = inspect();
+
     expect(before).toStrictEqual({ bytes: before.sum, rows: 2, sum: before.sum, count: 2 });
 
     // 旁路连接的写入也必须经过触发器：否则别的进程/诊断脚本一改，计数器就悄悄漂移。
@@ -450,6 +480,7 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
       .prepare("INSERT INTO lessons(ts, project, session_id, payload) VALUES(0, 'p', NULL, ?)")
       .run(JSON.stringify(lesson({ signature: "side" })));
     const afterInsert = inspect();
+
     expect(afterInsert).toStrictEqual({
       bytes: afterInsert.sum,
       rows: 3,
@@ -459,12 +490,14 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
 
     side.prepare("DELETE FROM lessons WHERE id = (SELECT MIN(id) FROM lessons)").run();
     const afterDelete = inspect();
+
     expect(afterDelete).toStrictEqual({
       bytes: afterDelete.sum,
       rows: 2,
       sum: afterDelete.sum,
       count: 2,
     });
+
     side.close();
   });
 
@@ -473,17 +506,22 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
     for (let index = 0; index < 300; index += 1) {
       db?.lessons.append(lesson({ signature: `old-${String(index)}`, detail: "x".repeat(100) }), 0);
     }
+
     expect(db?.lessons.count()).toBe(300);
+
     db?.lessons.append(lesson({ signature: "latest", detail: "y".repeat(100) }), 10_000);
 
     const count = db?.lessons.count() ?? 0;
+
     expect(count).toBeGreaterThan(1);
     expect(count).toBeLessThan(300);
     expect(db?.lessons.recent().at(-1)?.signature).toBe("latest");
+
     const side = raw(file);
     const stats = side.prepare(STATS_QUERY).get();
     const sum = side.prepare(LESSON_BYTES_SUM_QUERY).get();
     side.close();
+
     expect(stats?.["row_count"]).toBe(count);
     expect(stats?.["total_bytes"]).toBe(sum?.["n"]);
     expect(stats?.["total_bytes"]).toBeLessThanOrEqual(10_000);
@@ -499,11 +537,14 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
 
     // maxBytes > 0 会进 trimLessons；它读不到计数器行时必须按 lessons 实量重建。
     db?.lessons.append(lesson({ signature: "c", detail: "丙" }), 1_000_000);
+
     expect(db?.lessons.count()).toBe(3);
+
     const side2 = raw(file);
     const stats = side2.prepare(STATS_QUERY).get();
     const sum = side2.prepare(LESSON_BYTES_SUM_QUERY).get();
     side2.close();
+
     expect(stats?.["row_count"]).toBe(3);
     expect(stats?.["total_bytes"]).toBe(sum?.["n"]);
   });
@@ -512,6 +553,7 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
     const db = openDb({ path: file });
     db?.lessons.append(lesson({ signature: "blocked", detail: "block-trim".repeat(20) }), 0);
     db?.lessons.append(lesson({ signature: "kept", detail: "keep" }), 0);
+
     expect(db?.lessons.count()).toBe(2);
 
     const side = raw(file);
@@ -522,6 +564,7 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
         SELECT RAISE(ABORT, 'blocked trim');
       END;
     `);
+
     expect(() =>
       db?.lessons.append(lesson({ signature: "fresh", detail: "f" }), 100),
     ).not.toThrow();
@@ -533,6 +576,7 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
       "fresh",
     ]);
     expect(loggedText()).toContain("lesson append failed:");
+
     side.close();
   });
 
@@ -541,6 +585,7 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
     db?.lessons.append(lesson({ signature: "existing" }), 0);
     const seen = db?.lessonPayloads() ?? new Set<string>();
     const existingPayload = JSON.stringify(lesson({ signature: "existing" }));
+
     expect(seen.has(existingPayload)).toBe(true);
 
     const count = db?.importLessons(
@@ -553,9 +598,12 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
       undefined,
       seen,
     );
+
     expect(count).toBe(3);
     expect(db?.lessons.count()).toBe(2);
+
     const newPayload = JSON.stringify(lesson({ signature: "new" }));
+
     expect(seen.has(newPayload)).toBe(true);
 
     const side = raw(file);
@@ -568,6 +616,7 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
     `);
     side.close();
     const seenBeforeFailure = db?.lessonPayloads() ?? new Set<string>();
+
     expect(
       db?.importLessons(
         [lesson({ signature: "would-be-valid" }), lesson({ signature: "reject-import" })],
@@ -576,7 +625,9 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
         seenBeforeFailure,
       ),
     ).toBe(0);
+
     const validPayload = JSON.stringify(lesson({ signature: "would-be-valid" }));
+
     expect(seenBeforeFailure.has(validPayload)).toBe(false);
   });
 
@@ -592,6 +643,7 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
     side.close();
     const payloads = db?.lessonPayloads() ?? new Set<string>();
     const textPayload = JSON.stringify(lesson({ signature: "text" }));
+
     expect(payloads.has(textPayload)).toBe(true);
     expect(payloads.size).toBe(1);
   });
@@ -600,6 +652,7 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
     const db = openDb({ path: file });
     const legacySignature = "legacy-existing";
     db?.lessons.append(lesson({ signature: legacySignature }), 0);
+
     expect(db?.importLessons([lesson({ signature: legacySignature })])).toBe(1);
     expect(db?.lessons.count()).toBe(1);
     expect(db?.importLessons([lesson({ signature: legacySignature })])).toBe(1);
@@ -619,6 +672,7 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
     side.close();
 
     const rows = db?.lessons.recent();
+
     expect(rows?.map((row) => row.signature)).toStrictEqual(["good"]);
     // 计数必须复用读侧归一：raw COUNT(*) 会给出 4，界面计数就会大于列表长度；
     // 迁移也会因为一行坏数据把整条旧流水当成"库已有流水"而永久跳过。
@@ -635,6 +689,7 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
       )
       .run();
     side.close();
+
     expect(db?.lessons.recent()).toStrictEqual([]);
   });
 
@@ -671,11 +726,13 @@ describe("会话台账端口", () => {
     db?.noteLedger("s1", "p", "violated", "r1");
 
     const pending = db?.pendingLedger("s1") ?? [];
+
     expect(pending).toHaveLength(1);
     expect(pending[0]?.violated).toStrictEqual(["r1"]);
     expect(pending[0]?.passed).toStrictEqual(["r2"]);
 
     db?.settleLedgerNow("s1", "p", { violated: ["r1"], passed: ["r2"] }, true);
+
     expect(db?.pendingLedger("s1")).toStrictEqual([]);
   });
 
@@ -686,11 +743,13 @@ describe("会话台账端口", () => {
     side.close();
 
     const row = db?.pendingLedger("s1")[0];
+
     expect(row?.violated).toStrictEqual([]);
     expect(row?.passed).toStrictEqual(["keep"]);
 
     // JSON 合法但不是数组：同样折空（不是"把对象当字符串数组用"）。
     sideWrite(file, "UPDATE session_ledger SET violated = '\"str\"' WHERE session_id = 's1'");
+
     expect(db?.pendingLedger("s1")[0]?.violated).toStrictEqual([]);
   });
 
@@ -732,12 +791,15 @@ describe("会话台账端口", () => {
 
   it("行不存在且 expected 非空 → 新建空行落定，不把 noteLedger 写失败误判成已消费", () => {
     const db = openDb({ path: file, now: () => t0 });
+
     // 模拟 noteLedger 在内存桶记账之后写失败：库里没有这一场的行，但 expected 有 id。
     // 行不存在意味着“没排过队”，不是“已被别处取走”，必须允许新建空行结清。
     expect(() =>
       db?.settleLedgerNow("s1", "p", { violated: ["r1"], passed: [] }, true),
     ).not.toThrow();
+
     const row = db?.ledgerRow("s1", "p");
+
     expect(row?.violated).toStrictEqual([]);
     expect(row?.settledAt).not.toBeNull();
     expect(row?.exposureAt).not.toBeNull();
@@ -768,16 +830,20 @@ describe("会话台账端口", () => {
     // 先只取 r1：队列还剩 r2，这次结算不该把整行标成"已落定"。
     db?.settleLedgerNow("s1", "p", { violated: ["r1"], passed: [] }, true);
     const [partial] = db?.pendingLedger("s1") ?? [];
+
     expect(partial?.violated).toStrictEqual(["r2"]);
     expect(partial?.settledAt).toBeNull();
 
     db?.settleLedgerNow("s1", "p", { violated: ["r2"], passed: [] }, true);
+
     expect(db?.pendingLedger("s1")).toStrictEqual([]);
+
     const side = raw(file);
     const [row] = side
       .prepare("SELECT settled_at, exposure_at FROM session_ledger WHERE session_id = 's1'")
       .all();
     side.close();
+
     expect(row?.["settled_at"]).toBe(t0);
     // 暴露度只记第一次：第二次结算（countExposure 仍为真）不再改写它。
     expect(row?.["exposure_at"]).toBe(t0);
@@ -791,6 +857,7 @@ describe("会话台账端口", () => {
       "UPDATE session_ledger SET settled_at = 123, exposure_at = 456 WHERE session_id = 's1'",
     );
     const [row] = db?.pendingLedgerAll() ?? [];
+
     expect(row?.settledAt).toBe(123);
     expect(row?.exposureAt).toBe(456);
   });
@@ -814,6 +881,7 @@ describe("连接生命周期：关闭幂等、关闭后拒写、读面降级", (
   it("close 幂等：第二次调用直接返回，不再碰底层连接", () => {
     const db = openDb({ path: file });
     db?.close();
+
     expect(() => db?.close()).not.toThrow();
     expect(logged()).toHaveLength(0);
   });
@@ -828,6 +896,7 @@ describe("连接生命周期：关闭幂等、关闭后拒写、读面降级", (
     } finally {
       closeSpy.mockRestore();
     }
+
     expect(loggedText()).toContain("rule database close failed:");
     expect(loggedText()).toContain("关闭炸了");
     // close 失败不能把 closed 永久钉死：恢复真实实现后仍必须能关掉句柄，
@@ -904,6 +973,7 @@ describe("结构升级：v1 库就地升到 v2", () => {
   it("缺 exposure_at → 补列 + 清空已落定行的队列 + schema_version 追平到 2", () => {
     writeV1(false);
     const db = openDb({ path: file, now: () => t0 });
+
     expect(db).not.toBeNull();
     expect(loggedText()).not.toContain(MIGRATION_FAILED);
 
@@ -922,6 +992,7 @@ describe("结构升级：v1 库就地升到 v2", () => {
       )
       .all();
     side.close();
+
     expect(row?.["value"]).toBe("2");
     expect(columns.map((column) => column["name"])).toContain("exposure_at");
     expect(settled?.["violated"]).toBe("[]");
@@ -932,6 +1003,7 @@ describe("结构升级：v1 库就地升到 v2", () => {
   it("已有 exposure_at 的中间版本 → 不重复 ALTER，仍清空已落定行", () => {
     writeV1(true);
     const db = openDb({ path: file, now: () => t0 });
+
     expect(db).not.toBeNull();
     expect(loggedText()).not.toContain(MIGRATION_FAILED);
     expect(db?.pendingLedger("settled")).toStrictEqual([]);
@@ -942,6 +1014,7 @@ describe("结构升级：v1 库就地升到 v2", () => {
       .prepare("SELECT violated, passed FROM session_ledger WHERE session_id = 'settled'")
       .all();
     side.close();
+
     expect(settled?.["violated"]).toBe("[]");
     expect(settled?.["passed"]).toBe("[]");
   });
@@ -949,9 +1022,12 @@ describe("结构升级：v1 库就地升到 v2", () => {
   it("v2 库再开一次不再跑升级（schema_version 已是当期的早退支）", () => {
     writeV1(false);
     const first = openDb({ path: file });
+
     expect(first?.pendingLedgerAll().map((row) => row.sessionId)).toStrictEqual(["open"]);
+
     first?.close();
     const second = openDb({ path: file });
+
     expect(second).not.toBeNull();
     expect(loggedText()).not.toContain(MIGRATION_FAILED);
     // 第二次开库不再升级：未落定的那行原样（若又跑一次升级，它也会被清空）。
@@ -971,26 +1047,32 @@ describe("结构升级：v1 库就地升到 v2", () => {
     side.close();
 
     const db = openDb({ path: file, now: () => t0 });
+
     expect(db).not.toBeNull();
     expect(loggedText()).toContain(MIGRATION_FAILED);
     expect(loggedText()).toContain("migration test abort");
+
     // 回滚之后没有半截结构：列没加、版本号还是 1、旧行原样。
     const check = raw(file);
     const columns = check.prepare("PRAGMA table_info(session_ledger)").all();
     const [version] = check.prepare("SELECT value FROM meta WHERE key = 'schema_version'").all();
     check.close();
+
     expect(columns.map((column) => column["name"])).not.toContain("exposure_at");
     expect(version?.["value"]).toBe("1");
     // 降级态仍要能读台账：读语句按"没有 exposure_at 列"的形状拼（否则整条台账报 no such column）。
     // 旧行因此仍是 v1 语义（数组是累计集合、落定后不清空），这正是"少一层去重"的已知代价。
     expect(loggedText()).not.toContain(LEDGER_READ_FAILED);
+
     const pending = db?.pendingLedgerAll() ?? [];
+
     expect(pending.map((row) => row.sessionId)).toStrictEqual(["open", "settled"]);
     expect(pending.find((row) => row.sessionId === "settled")?.violated).toStrictEqual(["a"]);
     expect(pending.every((row) => row.exposureAt === null)).toBe(true);
 
     // 写面同样降级：记一笔仍然可用，暴露度那一列不写。
     db?.noteLedger("late", "p", "violated", "r9");
+
     expect(db?.pendingLedgerAll().map((row) => row.sessionId)).toStrictEqual([
       "late",
       "open",

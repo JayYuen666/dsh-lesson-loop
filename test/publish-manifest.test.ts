@@ -219,7 +219,9 @@ describe("发布形态", () => {
   it("files 覆盖全部入口目标（换个发布器也不会发出悬空入口）", async () => {
     const { manifest, shipped } = await readSurface();
     const targets = entryFiles(manifest);
+
     expect(targets.length, "入口面不该是空的").toBeGreaterThan(0);
+
     for (const target of targets) {
       expect(
         shipped.has(asRelative(target.file)),
@@ -245,7 +247,9 @@ describe("发布形态", () => {
     const docs = readdirSync(pkgDir)
       .filter((name) => name.endsWith(".md") && name !== "SECURITY.md")
       .toSorted();
+
     expect(docs.length, "包根至少该有一份 .md").toBeGreaterThan(0);
+
     for (const doc of docs) {
       expect(shipped.has(doc), `${doc} 不在发布面：写进 files，或确认它本就不该随包发`).toBe(true);
     }
@@ -353,6 +357,7 @@ describe("宿主依赖的版本形状（升级防线）", () => {
     const leaked = Object.keys(manifest.dependencies ?? {}).filter((name) =>
       name.startsWith("@deepseek-ai/"),
     );
+
     expect(leaked, "这些宿主包会随消费方装进 profile，物化出第二份实例").toStrictEqual([]);
   });
 
@@ -370,6 +375,7 @@ describe("宿主依赖的版本形状（升级防线）", () => {
       ([name, range]) =>
         name.startsWith(DSH_PREFIX) && !/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/u.test(range),
     );
+
     expect(ranged, "这些 dsh-* 开发依赖没有精确钉住版本").toStrictEqual([]);
   });
 
@@ -381,9 +387,12 @@ describe("宿主依赖的版本形状（升级防线）", () => {
     const dshDev = Object.entries(manifest.devDependencies ?? {}).filter(([name]) =>
       name.startsWith(DSH_PREFIX),
     );
+
     expect(dshDev.length, "至少要钉住一枚 dsh-* 开发依赖，否则这条是空转").toBeGreaterThan(0);
+
     const baseline = dshDev[0]?.[1];
     const drifted = dshDev.filter(([, range]) => range !== baseline);
+
     expect(drifted, `这些 dsh-* 与 ${baseline} 不同版本`).toStrictEqual([]);
   });
 
@@ -393,10 +402,13 @@ describe("宿主依赖的版本形状（升级防线）", () => {
     // plugin-compatibility 里 engines.dsh 存在即独判），所以这一位是发布元数据的含义问题。
     const { manifest } = await readSurface();
     const bare = manifest.peerDependencies?.["@deepseek-ai/dsh"] ?? "";
+
     expect(bare, "裸 dsh 的 peer 缺失：支持窗口就失去基准了").toMatch(/^\^/u);
+
     const offPolicy = Object.entries(manifest.peerDependencies ?? {}).filter(
       ([name, range]) => name.startsWith(DSH_PREFIX) && range !== bare,
     );
+
     expect(offPolicy, "这些 dsh-* peer 与裸 dsh 不是同一条范围").toStrictEqual([]);
   });
 
@@ -415,13 +427,16 @@ describe("宿主依赖的版本形状（升级防线）", () => {
     const hostImports = new Set<string>();
     const seen = new Set<string>();
     await Promise.all(entries.map((entry) => collectHostImports(entry, seen, hostImports)));
+
     expect(hostImports.size, "没扫到任何宿主值导入：判据自己先空转了").toBeGreaterThan(0);
+
     const missingPeer = [...hostImports].filter(
       (name) => typeof manifest.peerDependencies?.[name] !== "string",
     );
     const missingDev = [...hostImports].filter(
       (name) => typeof manifest.devDependencies?.[name] !== "string",
     );
+
     expect(
       missingPeer,
       "这些宿主值导入不在 peerDependencies：干净安装下 shared 的产物解析不到",
@@ -437,7 +452,9 @@ describe("注释与文档没有内部指涉", () => {
   it("源码与文档的注释里没有日期", async () => {
     const collected = await collectSources(pkgDir, "");
     const sources = collected.toSorted();
+
     expect(sources.length, "至少要扫到源码文件").toBeGreaterThan(0);
+
     const texts = await Promise.all(
       sources.map(async (file) => ({
         file,
@@ -503,11 +520,15 @@ describe("dsh 声明（宿主按这些字段决定装什么、加载什么）", 
     if (client === undefined) {
       return;
     }
+
     // client-modules 的判据（packages/client/modules/src/index.ts）：platform 必须是
     // "web" 才当 client 行；声明了 dsh.client 却 export 不出 ./client 时**抛错**，整条装载失败。
     expect(client.platform).toBe("web");
+
     const target = filesOf(manifest.exports?.["./client"] ?? undefined);
+
     expect(target.length, "dsh.client 声明了，但 exports 里没有 ./client 目标").toBeGreaterThan(0);
+
     for (const file of target) {
       expect(shipped.has(asRelative(file)), `./client 指向 ${file}，但它不在发布面`).toBe(true);
     }
@@ -516,9 +537,11 @@ describe("dsh 声明（宿主按这些字段决定装什么、加载什么）", 
   it("dsh.bundle.patch 指向存在的文件且在发布名单里（读不到 patch 的 bundle 会被宿主静默跳过）", async () => {
     const { manifest, shipped } = await readSurface();
     const patches = patchFiles(dshOf(manifest).bundle);
+
     expect(patches.length, "dsh.bundle.patch 缺失：这条 bundle 在宿主侧等于不存在").toBeGreaterThan(
       0,
     );
+
     for (const file of patches) {
       expect(existsSync(path.join(pkgDir, file)), `${file} 不存在`).toBe(true);
       // app-boot 对读不出 patch 的 bundle 走 skippedBundles（只跳过、不报错）：漏进 files
@@ -530,13 +553,16 @@ describe("dsh 声明（宿主按这些字段决定装什么、加载什么）", 
   it("patch 的裸条目 id 与 name 必须与包名、代码里的 settings 命名空间同源", async () => {
     const { manifest } = await readSurface();
     const patches = patchFiles(dshOf(manifest).bundle);
+
     expect(patches.length).toBeGreaterThan(0);
+
     const texts = await Promise.all(
       patches.map((file) => readFile(path.join(pkgDir, file), "utf8")),
     );
     const yml = texts.join("\n");
     // 条目 id 是设置命名空间的唯一来源（宿主读 entry.options.id）：代码侧读同一枚常量的导返回路径。
     const entryId = SETTINGS_NAMESPACE;
+
     expect(yml, `patch 里没有 - id: ${entryId}，规则库的命名空间就会对不上`).toContain(
       `id: ${entryId}`,
     );
@@ -549,6 +575,7 @@ describe("dsh 声明（宿主按这些字段决定装什么、加载什么）", 
   it("client.js 只 require 平台模块（其余依赖一律内联，避免第二份实例）", async () => {
     const out = await readFile(path.join(pkgDir, "client.js"), "utf8");
     const required = requiresIn(out);
+
     // 平台模块由宿主 shell 提供；shared 的 `./client` 由 patch 的供应行装载成模块表条目。
     // 再出现别的裸说明符就等于把一份依赖整包内联/外置进浏览器，符号身份与版本都不再由宿主决定。
     expect(required, "client.js 的 require 清单只允许平台模块与 shared 供应行").toStrictEqual([
@@ -573,6 +600,7 @@ describe("版本与变更记录", () => {
     if (top === undefined) {
       throw new Error("CHANGELOG.md 里没有任何版本标题");
     }
+
     expect(top, "CHANGELOG 顶部版本必须与 package.json 的 version 一致").toBe(manifest.version);
   });
 });

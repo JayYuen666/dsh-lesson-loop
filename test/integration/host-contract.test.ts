@@ -247,9 +247,13 @@ describe("真实 cordis 装载情况：lesson-loop 的服务契约", () => {
     async () => {
       const inst = await mount();
       live = inst.ctx;
+
       expect(stateOf(entryOf(inst.ctx, ENTRY_ID)), "条目须 ACTIVE").toBe(ST.ACTIVE);
+
       const bus = inst.ctx.get("lessonLoop") as BusView | undefined;
+
       expect(bus?.report, "ctx.get 须交出带 report 的服务面").toBeTypeOf("function");
+
       const rules = inst.ctx.get("lessonLoopRules") as Record<string, unknown> | undefined;
       for (const method of ["stats", "rules", "lessons", "ruleAction", "ruleDetail"]) {
         expect(rules?.[method], `远程读面缺 ${method}`).toBeTypeOf("function");
@@ -263,13 +267,16 @@ describe("真实 cordis 装载情况：lesson-loop 的服务契约", () => {
     async () => {
       const inst = await mount({ consumer: true });
       live = inst.ctx;
+
       // consumer 那个条目只有在本包真把 lessonLoop provide 进依赖图后才会 ACTIVE——
       // 这正是 danger-guard / quality-gate / session-rescue 三包上报路径的装载前提。
       expect(
         stateOf(entryOf(inst.ctx, CONSUMER_ID)),
         "声明 inject 的兄弟条目须能解析到本包服务",
       ).toBe(ST.ACTIVE);
+
       const saw = inst.ctx.get("consumerSaw") as { reportType?: string } | undefined;
+
       expect(saw?.reportType, "兄弟经 ctx.get 读到的服务须带 report").toBe("function");
 
       const receipt = await (inst.ctx.get("lessonLoop") as BusView).report({
@@ -281,6 +288,7 @@ describe("真实 cordis 装载情况：lesson-loop 的服务契约", () => {
         signature: "pnpm check",
         detail: "exit=1",
       });
+
       expect(receipt.ok).toBe(true);
       expect(existsSync(path.join(scratch, DB_REL)), "上报须落进真实的库文件").toBe(true);
     },
@@ -289,9 +297,12 @@ describe("真实 cordis 装载情况：lesson-loop 的服务契约", () => {
   it("卸载：官方 reflect 交回的 Remote 服务随 fiber 撤除", { timeout: 30_000 }, async () => {
     const inst = await mount();
     live = inst.ctx;
+
     expect(inst.ctx.get("lessonLoopRules"), "装载期须交出规则读面").toBeDefined();
+
     await disposeFiber(entryOf(inst.ctx, ENTRY_ID));
     await settle();
+
     expect(inst.ctx.get("lessonLoopRules"), "卸载后读面必须消失").toBeUndefined();
   });
 
@@ -302,12 +313,15 @@ describe("真实 cordis 装载情况：lesson-loop 的服务契约", () => {
       // decayIntervalMs 的官方约束是 natural().min(1000)，500 在 resolveConfig 阶段即被拒。
       const inst = await mount({ config: { decayIntervalMs: 500 }, sibling: true });
       live = inst.ctx;
+
       expect(stateOf(entryOf(inst.ctx, ENTRY_ID)), "本包条目须停在 FAILED").toBe(ST.FAILED);
       expect(inst.ctx.get("lessonLoop"), "FAILED 的条目不许已经 provide 总线").toBeUndefined();
       expect(inst.probe.registered, "失败装载不许注册任何路由").toStrictEqual([]);
       expect(existsSync(path.join(scratch, "cache", ENTRY_ID)), "失败装载不许建 cache").toBe(false);
       expect(stateOf(entryOf(inst.ctx, SIBLING_ID)), "兄弟条目不许被带下水").toBe(ST.ACTIVE);
+
       const probe = inst.ctx.get("siblingProbe") as { ping: () => string } | undefined;
+
       expect(probe?.ping()).toBe("pong");
     },
   );
@@ -318,6 +332,7 @@ describe("真实 cordis 装载情况：lesson-loop 的服务契约", () => {
     async () => {
       const inst = await mount({ config: { decayIntervalMs: 60_000 }, sibling: true });
       live = inst.ctx;
+
       expect(stateOf(entryOf(inst.ctx, ENTRY_ID))).toBe(ST.ACTIVE);
       expect(stateOf(entryOf(inst.ctx, SIBLING_ID))).toBe(ST.ACTIVE);
       expect(inst.ctx.get("lessonLoop")).toBeDefined();
@@ -332,6 +347,7 @@ describe("真实 cordis 装载情况：lesson-loop 的服务契约", () => {
       // 而不是带着 undefined 装载（那条规则库读写会当场炸）。
       const inst = await mount({ noSettings: true });
       live = inst.ctx;
+
       expect(stateOf(entryOf(inst.ctx, ENTRY_ID)), "缺硬依赖不得进 ACTIVE").not.toBe(ST.ACTIVE);
       expect(inst.ctx.get("lessonLoop")).toBeUndefined();
       expect(inst.probe.registered, "没装载成功不许注册路由").toStrictEqual([]);
@@ -354,11 +370,14 @@ describe("真实 cordis 装载情况：lesson-loop 的服务契约", () => {
         signature: "pnpm check",
         detail: "exit=1",
       });
+
       expect(receipt.ok).toBe(true);
+
       // 卡写进的是这份装载里 provide 出去的那枚 settings 假件：真实注入子 fiber 走的官方
       // scoped 解析，mock ctx 那份 describe/update 盖不到。
       const db = LessonDb.open({ path: path.join(scratch, DB_REL) });
       readDb = db;
+
       expect(db, "库须能打开").not.toBeNull();
       expect(db?.rulesCount(), "达阈值即入库").toBe(1);
     },

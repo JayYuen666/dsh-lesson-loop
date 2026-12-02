@@ -233,7 +233,9 @@ async function mount(
  */
 async function setEntryConfig(inst: Mount, config: Record<string, unknown>): Promise<void> {
   const entry = [...inst.ctx.loader.entries()].find((item) => item.id === SWITCH_NS);
+
   expect(entry, "lesson-loop 条目须已在 loader 就位（翻开关要走条目写口）").toBeDefined();
+
   await entry?.update({ config });
   await flushAsync(0);
 }
@@ -256,7 +258,9 @@ function loadLessons(): LessonRecord[] {
 /** 读规则卡（库里的 rules 表；坏行会退 usable:false，这里按可用性断言）。 */
 function persistedRuleCards(): readonly RuleCard[] {
   const read = openDb().rules.load();
+
   expect(read.usable, "库里的规则行必须读得懂").toBe(true);
+
   return read.cards;
 }
 
@@ -314,19 +318,25 @@ describe("真实 Loader 装载 lesson-loop host：quality-gate门禁失败上报
 
       // 装载证明：条目确实经 Loader 激活（fiber 就位，apply 未抛）。
       const entry = [...inst.ctx.loader.entries()].find((item) => item.id === SWITCH_NS);
+
       expect(entry?.fiber, "lesson-loop 条目须经真实 Loader 激活").toBeDefined();
 
       // 断言②：服务确实可见——这正是沙箱里没证据的那个点。
       const raw = inst.ctx.get("lessonLoop");
+
       expect(raw, "真实 Loader 下 ctx.get('lessonLoop') 必须非 undefined").toBeDefined();
+
       const bus = raw as BusService;
 
       // 断言①：单条上报落事件流水，逐字段对（source/category/signature）。
       const first = await bus.report(gateFailurePayload(7));
+
       expect(first.ok, "单次上报回执 ok:true").toBe(true);
       expect(existsSync(inst.dbPath), "data/lesson-loop/lesson-loop.db 应落盘").toBe(true);
+
       const rows = loadLessons();
       const hit = rows.find((row) => row.source === SOURCE_QUALITY_GATE);
+
       expect(hit, "库里应含这条上报").toBeDefined();
       expect(hit?.category).toBe(CATEGORY_GATE_FAILURE);
       expect(hit?.signature, "流水存的是 reportProblemToBus 的原始签名").toBe(
@@ -339,9 +349,12 @@ describe("真实 Loader 装载 lesson-loop host：quality-gate门禁失败上报
 
       // 断言③：反复上报达 promoteThreshold（默认 3）→ 规则卡写进库的 rules 表，回执 ok:true。
       const second = await bus.report(gateFailurePayload(8));
+
       expect(second.ok).toBe(true);
       expect(second.ready, "occurrences=2 < 3 → 未达阈值，不催审").not.toBe(true);
+
       const third = await bus.report(gateFailurePayload(9));
+
       expect(third.ok, "第三次上报回执 ok:true").toBe(true);
       expect(third.ready, "occurrences=3 达阈值 → 候选卡 ready").toBe(true);
 
@@ -349,6 +362,7 @@ describe("真实 Loader 装载 lesson-loop host：quality-gate门禁失败上报
         (item) =>
           item.signature === SIGNATURE_GATE_COMMAND && item.category === CATEGORY_GATE_FAILURE,
       );
+
       expect(card, "库里应真的写进了这张候选卡").toBeDefined();
       expect(card?.status).toBe("candidate");
       expect(card?.occurrences).toBe(3);
@@ -364,21 +378,27 @@ describe("真实 Loader 装载 lesson-loop host：quality-gate门禁失败上报
       live = inst.ctx;
 
       const entry = [...inst.ctx.loader.entries()].find((item) => item.id === SWITCH_NS);
+
       expect(entry?.fiber, "发布产物 lesson-loop 条目须经真实 Loader 激活").toBeDefined();
 
       const raw = inst.ctx.get("lessonLoop");
+
       expect(raw, "发布产物同样 provide 出 lessonLoop 服务").toBeDefined();
+
       const bus = raw as BusService;
 
       // 顺序上报三次（CAS 写本质是"一次写一等"，不能并发——与源码态用例同一理由）。
       const first = await bus.report(gateFailurePayload(1));
       const second = await bus.report(gateFailurePayload(2));
       const third = await bus.report(gateFailurePayload(3));
+
       expect(first.ok && second.ok && third.ok, "三次上报回执均 ok:true").toBe(true);
       expect(third.ready, "occurrences=3 达阈值 → ready").toBe(true);
       expect(existsSync(inst.dbPath)).toBe(true);
       expect(loadLessons().filter((row) => row.source === SOURCE_QUALITY_GATE)).toHaveLength(3);
+
       const card = persistedRuleCards().find((item) => item.signature === SIGNATURE_GATE_COMMAND);
+
       expect(card, "发布产物同样把卡片写进库").toBeDefined();
       expect(card?.occurrences).toBe(3);
     },
@@ -391,6 +411,7 @@ describe("真实 Loader 装载 lesson-loop host：quality-gate门禁失败上报
       const inst = await mount();
       live = inst.ctx;
       const bus = inst.ctx.get("lessonLoop") as BusService;
+
       expect(bus, "总线关着前服务仍是可见的（区别‘服务缺位’与‘服务自关’）").toBeDefined();
 
       // 开关只能来自条目行的 config（0.2.1-alpha.2 里插件侧无 settings.register）；经条目写口翻它
@@ -399,6 +420,7 @@ describe("真实 Loader 装载 lesson-loop host：quality-gate门禁失败上报
       await setEntryConfig(inst, { reportEnabled: false });
       const after = inst.ctx.get("lessonLoop") as BusService;
       const receipt = await after.report(gateFailurePayload(1));
+
       expect(receipt).toStrictEqual({ ok: false, reason: "disabled" });
       expect(loadLessons(), "关闭态不许写入教训流水").toStrictEqual([]);
 
@@ -433,7 +455,9 @@ describe("真实 Loader 装载 lesson-loop host：quality-gate门禁失败上报
         "装载失败不许创建 cache/lesson-loop",
       ).toBe(false);
       expect(stateOf(entryOf(inst.ctx, SIBLING_ID)), "兄弟条目不许被带下水").toBe(ST.ACTIVE);
+
       const probe = inst.ctx.get("siblingProbe") as { ping: () => string } | undefined;
+
       expect(probe?.ping()).toBe("pong");
     },
   );
@@ -447,6 +471,7 @@ describe("真实 Loader 装载 lesson-loop host：quality-gate门禁失败上报
         sibling: true,
       });
       live = inst.ctx;
+
       expect(stateOf(entryOf(inst.ctx, SWITCH_NS))).toBe(ST.ACTIVE);
       expect(stateOf(entryOf(inst.ctx, SIBLING_ID))).toBe(ST.ACTIVE);
       expect(inst.ctx.get("lessonLoop")).toBeDefined();
