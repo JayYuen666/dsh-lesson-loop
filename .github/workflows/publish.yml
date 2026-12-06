@@ -212,7 +212,10 @@ jobs:
           printf 'use_static=%s\n' "$USE_STATIC" >> "$GITHUB_OUTPUT"
           printf 'pkg_name=%s\npkg_version=%s\n' "$pkg_name" "$pkg_version" >> "$GITHUB_OUTPUT"
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run check
+      # 干净检出没有 .gates/assembly.json：装配冒烟只能在本机 record --live 取证，所以发布前跑
+      # CI 形状；覆盖率判据不依赖宿主，紧跟一条 --only coverage 单独把关。
+      - run: pnpm run check:ci
+      - run: node scripts/gates.mjs run --only coverage
       # prepack 会重建 host.js / client.js / types/，产物不入库也发得出去。
       # 打包只在本 job 做一次：发布 job 拿到的就是这份字节，它自己不再跑任何仓库或依赖的代码。
       - name: 打包发布物
@@ -329,7 +332,7 @@ jobs:
       # 一个换行就变成「whoami 通过、publish 401」，两处必须是同一份清洗。
       # --provenance 取的是另一枚 id-token（audience 为 sigstore），与 npm 交换那枚互相独立，
       # 所以它不受 trusted publisher 是否已配影响；少了它，产物只剩 npm 自己的签名。
-      # --ignore-scripts：发布对象是 build job 已经打好、check 已经验过的那枚 tarball，
+      # --ignore-scripts：发布对象是 build job 已经打好、check:ci + coverage 门已经验过的那枚 tarball，
       # 直接把它交给 pnpm（tarball 参数），发布侧不重打包、也不执行仓库或依赖的代码。
       # pnpm 12 的 publish 不接受 --publish-wait-timeout（CI 实测参数解析即退 2），
       # 因此这里不带它；发布后由 registry 逐步可见。

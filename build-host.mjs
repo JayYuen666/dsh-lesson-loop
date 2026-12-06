@@ -69,6 +69,7 @@ if (invokedDirectly(import.meta.filename)) {
   try {
     await main();
   } catch (error) {
+    // gates-allow: CLI 顶层兜底，设置 exitCode 后进程退出；重抛只会重复打印同一错误
     console.error(error);
     process.exitCode = 1;
   }

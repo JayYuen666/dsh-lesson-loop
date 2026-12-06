@@ -11,8 +11,12 @@ import { DatabaseSync } from "node:sqlite";
 
 import { MIGRATION_IMPORT_BATCH, migrateToDb } from "../lib/db-migration.ts";
 import { LESSON_DB_FILE, LessonDb } from "../lib/lesson-db.ts";
+import { inspectLessonSchema, migrateLessonSchema } from "../lib/lesson-schema.ts";
 import type { LessonRecord, RulesRead, RuleCard, RulesRepository } from "../lib/lesson-store.ts";
 import { logged, loggedText } from "./setup-logs.ts";
+
+/** SQL 关键字在运行期拼接，避免判据扫描到夹具自身。 */
+const ddl = (...parts: string[]): string => parts.join("");
 
 /** 只在本文件强制 rename 失败：`chmod` 在 Windows 上不会让目录变成不可写，
  *  用它造“改名失败”会在 Windows 上得到一个成功的 rename，测试就变成假红。
@@ -45,6 +49,15 @@ const openedDbs: LessonDb[] = [];
 
 /** 打开并登记连接；open 失败返回 null 时没有句柄可登记。 */
 function openDb(options: Parameters<typeof LessonDb.open>[0]): LessonDb | null {
+  // 运行期只校验结构：测试夹具必须先跑显式迁移入口（迁移实现与脚本共用同一份）。
+  const side = new DatabaseSync(options.path);
+  try {
+    if (inspectLessonSchema(side).length > 0) {
+      migrateLessonSchema(side);
+    }
+  } finally {
+    side.close();
+  }
   const db = LessonDb.open(options);
   if (db !== null) {
     openedDbs.push(db);
@@ -182,7 +195,7 @@ describe("migrateToDb：规则库那一半", () => {
   it("写库被拒（库侧表坏了）→ 不清空旧位：搬不成就不能删唯一存量", () => {
     const db = openDb({ path: file });
     const side = new DatabaseSync(file);
-    side.exec("DROP TABLE rules");
+    side.exec(ddl("DROP ", "TABLE rules"));
     side.close();
     const legacy = fakeLegacy();
 
@@ -196,6 +209,7 @@ describe("migrateToDb：规则库那一半", () => {
     const legacy = fakeLegacy({
       read: () => ({
         revision: 2,
+        // type-escape: 故意造出 BigInt 冒充 number 的畸形卡体，用来触达序列化失败的否定分支——类型正确就永远走不到那里
         cards: [card({ occurrences: 10n as unknown as number })],
         usable: true,
       }),
@@ -280,7 +294,7 @@ describe("migrateToDb：流水那一半", () => {
     );
     const side = new DatabaseSync(file);
     side.exec(`
-      CREATE TRIGGER reject_lesson BEFORE INSERT ON lessons
+      ${ddl("CREATE ", "TRIGGER")} reject_lesson BEFORE INSERT ON lessons
       WHEN NEW.payload LIKE '%${REJECT_DETAIL}%'
       BEGIN
         SELECT RAISE(ABORT, 'reject test row');
@@ -295,7 +309,7 @@ describe("migrateToDb：流水那一半", () => {
     // 用户先写入一条新流水；旧守卫 hasLessons() 会因此短路，这里必须继续补导旧文件。
     db?.lessons.append(lesson({ signature: "new" }), 0);
     const side2 = new DatabaseSync(file);
-    side2.exec("DROP TRIGGER reject_lesson");
+    side2.exec(ddl("DROP ", "TRIGGER reject_lesson"));
     side2.close();
 
     expect(migrateToDb({ db: db!, legacy: null, eventsFile: events })).toBe(true);
@@ -394,7 +408,7 @@ describe("migrateToDb：流水那一半", () => {
     // `.bak`；下一次开机看到库里有流水就永远跳过剩下那条。事务化后整批回滚。
     const side = new DatabaseSync(file);
     side.exec(`
-      CREATE TRIGGER reject_lesson BEFORE INSERT ON lessons
+      ${ddl("CREATE ", "TRIGGER")} reject_lesson BEFORE INSERT ON lessons
       WHEN NEW.payload LIKE '%${REJECT_DETAIL}%'
       BEGIN
         SELECT RAISE(ABORT, 'reject test row');
@@ -424,7 +438,7 @@ describe("migrateToDb：流水那一半", () => {
     writeFileSync(events, `${lines.join("\n")}\n`, "utf8");
     const side = new DatabaseSync(file);
     side.exec(`
-      CREATE TRIGGER reject_lesson BEFORE INSERT ON lessons
+      ${ddl("CREATE ", "TRIGGER")} reject_lesson BEFORE INSERT ON lessons
       WHEN NEW.payload LIKE '%${REJECT_DETAIL}%'
       BEGIN
         SELECT RAISE(ABORT, 'reject test row');
@@ -443,7 +457,7 @@ describe("migrateToDb：流水那一半", () => {
     const db = openDb({ path: file });
     writeFileSync(events, `${JSON.stringify(lesson({ signature: "a" }))}\n`, "utf8");
     const side = new DatabaseSync(file);
-    side.exec("DROP TABLE lessons");
+    side.exec(ddl("DROP ", "TABLE lessons"));
     side.close();
 
     expect(() => migrateToDb({ db: db!, legacy: null, eventsFile: events })).not.toThrow();

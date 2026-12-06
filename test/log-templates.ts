@@ -46,6 +46,7 @@ export const LOG_TEMPLATES = [
   "[lesson-loop] ledger write failed:",
   "[lesson-loop] ledger settle failed:",
   "[lesson-loop] ledger read failed:",
+  "[lesson-loop] ledger prune failed:",
   "[lesson-loop] ledger recovery scan failed:",
   "[lesson-loop] ledger recovery incomplete for ",
   "[lesson-loop] rule migration failed:",
@@ -56,6 +57,7 @@ export const LOG_TEMPLATES = [
   "[lesson-loop] lesson migration aborted:",
   "[lesson-loop] lesson events imported",
   "[lesson-loop] lesson append failed:",
+  "[lesson-loop] lesson trim failed:",
   "[lesson-loop] lesson ledger unreadable",
   "[lesson-loop] lesson signature is not a string",
   '[lesson-loop] lesson source "',
@@ -73,6 +75,7 @@ export const LOG_TEMPLATES = [
   "unchanged — skipping duplicate injection",
   // 客户端 fetchDetail 的 catch：宿主把 4xx/5xx 当数据回执（走 ok 分支），只有网关/传输
   // 失败才走到这里——日志前缀必须被认领，否则 test/setup-logs 会把这条算成未认领噪音。
+  "[lesson-loop] rule action failed:",
   "[lesson-loop] rule detail failed:",
   "malformed lesson line(s) skipped in",
   "rule project key(s)",

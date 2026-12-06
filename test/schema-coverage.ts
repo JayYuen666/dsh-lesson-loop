@@ -239,7 +239,7 @@ function handleEntry(entry: string, dir: string, pending: string[], out: string[
     try {
       out.push(readFileSync(filePath, "utf8"));
     } catch {
-      // 读不到的源文件跳过：门禁的判据面是"读得到的源码"。
+      // gates-allow: 读不到的源文件跳过；门禁判据面就是"读得到的源码"
     }
   }
 }
@@ -256,7 +256,7 @@ function walk(root: string): string[] {
     try {
       entries = readdirSync(dir);
     } catch {
-      // 目录读不到（权限/竞态删除）：这一枝按空处理，别的目录照常。
+      // gates-allow: 目录读不到（权限/竞态删除）按空处理，别的目录照常
       entries = [];
     }
     for (const entry of entries) {

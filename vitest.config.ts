@@ -1,19 +1,24 @@
 import { definePackageConfig } from "@jayyuen66/dsh-plugin-shared/config/vitest.base";
+import { posixModeSuiteAvailable } from "./test/platform/posix/env.ts";
+
+// 平台门控只在配置层表达：win32 的 stat 没有 mode 语义，test/platform/posix/** 下那些
+// 「0600 / 权限位」断言在那边不是失败而是问错了问题。整批文件移出收集面之后，「没跑」与
+// 「跑了并跳过」是两种读数——用例体内不再出现 skipIf（仓内 silent-skip 门禁零容忍）。
+const excludedTestFiles: string[] = [];
+if (!posixModeSuiteAvailable()) {
+  excludedTestFiles.push("test/platform/posix/**");
+}
 
 // 公共配置（test.include / environment / testTimeout / provider / exclude / reporter /
-// reportsDirectory / 四项 100% 阈值）在 shared/config/vitest.base.ts 唯一来源；这里只留本包差异。
+// reportsDirectory / 覆盖率目标集与运行标记）在 shared/config/vitest.base.ts 唯一来源；这里只留本包差异。
 //
-// 统计范围里 src 只收 ui-messages.ts：client 半三份源文件都被 client 用例直接 import，
-// 但 client-entry.ts（渲染错误分支、宿主网关断连）与 rules-reader.ts（Typert 网关的
-// 传输通道）在无 DOM、无真网关的测试架上只能被**部分**驱动，四项 100% 的全局阈值收不下
-// 它们。曾试过"include 收全 src/** + thresholds 逐 glob 放宽"：实测 vitest 的 glob
-// 阈值只是全局聚合之外的**追加**判定，命中 glob 的文件并不退出全局聚合池——全局仍按
-// 100% 查全部 include 面，此路不通（两次实测，全局照样 93% 红）。排除因此是明示的
-// 取舍：要收进来，先补出能在无 DOM 环境驱动那些分支的测试，再把文件加进这个名单；
-// 新增 src 文件默认不进统计范围，这是本取舍的已知代价。
+// `coverageInclude` 只是强调项：shared 会把**仓内全部非测试 TS**追加进目标集
+// （`**/*.{ts,tsx,mts,cts}` 减去目录/配置/生成物/测试/声明），`coverage` 门再按目标集逐文件
+// 要求四项 100%。src 因此全部在统计面内，新增源文件没有“默认不统计”的退路。
 export default definePackageConfig({
   coverageInclude: ["host.ts", "lib/**/*.ts", "src/ui-messages.ts"],
   test: {
+    ...(excludedTestFiles.length === 0 ? {} : { exclude: excludedTestFiles }),
     setupFiles: ["test/setup-logs.ts"],
     // registry 版 shared 的 dist/card-ui.js 在单仓安装态会被 vitest 当成外部依赖，
     // 它内部的 require("react") 绕过 vi.mock("react")；测试架因此拿到真实 React 的

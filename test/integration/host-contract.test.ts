@@ -23,6 +23,7 @@ import { Context } from "@deepseek-ai/cordis";
 import { Loader } from "@deepseek-ai/cordis-plugin-loader";
 import { LessonDb } from "../../lib/lesson-db.ts";
 import { makeSettingsProvider } from "../rules-fake.ts";
+import { migrateFixtureDb } from "../db-fixture.ts";
 
 const PKG_ROOT = path.resolve(import.meta.dirname, "../..");
 const FIXTURE_DIR = path.join(PKG_ROOT, ".tmp", "contract");
@@ -126,6 +127,7 @@ async function mount(
       ctx.provide("webServer", webServer);
     },
   };
+  // type-escape: 同上，测试只实现被探的少数服务，与真 Context 的名义类型不相容
   const ctx = new Context() as unknown as TestCtx;
   await ctx.plugin(deps);
   await ctx.plugin(Loader);
@@ -220,6 +222,7 @@ describe("真实 cordis 装载情况：lesson-loop 的服务契约", () => {
     scratch = mkdtempSync(path.join(tmpdir(), "lesson-contract-"));
     origDshHome = process.env["DSH_HOME"];
     process.env["DSH_HOME"] = scratch;
+    migrateFixtureDb(path.join(scratch, DB_REL));
   });
 
   afterEach(async () => {

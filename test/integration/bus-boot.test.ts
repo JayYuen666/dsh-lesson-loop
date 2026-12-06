@@ -38,6 +38,7 @@ import { LESSON_DB_FILE, LessonDb } from "../../lib/lesson-db.ts";
 import type { LessonRecord, RuleCard } from "../../lib/lesson-store.ts";
 import { makeSettingsProvider } from "../rules-fake.ts";
 import type { SettingsProviderFake } from "../rules-fake.ts";
+import { migrateFixtureDb } from "../db-fixture.ts";
 
 const CORDIS_ENTRY = createRequire(import.meta.url).resolve("@deepseek-ai/cordis");
 const LOADER_ENTRY = createRequire(import.meta.url).resolve("@deepseek-ai/cordis-plugin-loader");
@@ -289,6 +290,8 @@ describe("真实 Loader 装载 lesson-loop host：quality-gate门禁失败上报
     // DSH_HOME 指到临时目录：cacheFile 现读 process.env（dshHomePath 每次调用解析，不缓存），
     // 故每个用例各自一份干净的 cache，负向用例能证明「真的没落任何文件」。
     process.env["DSH_HOME"] = scratch;
+    // 运行期只校验不建表：宿主可能在任何用例里开库，夹具先跑一次显式迁移。
+    migrateFixtureDb(path.join(scratch, DB_REL));
   });
 
   afterEach(async () => {

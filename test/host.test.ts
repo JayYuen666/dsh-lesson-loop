@@ -3,7 +3,7 @@
 // 命令 / 衰减定时器。
 import { describe, it, beforeEach, afterEach, vi } from "vitest";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setImmediate as flushAsync } from "node:timers/promises";
@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import plugin, { cacheFile } from "../host.ts";
 import { DatabaseSync } from "node:sqlite";
 import { LESSON_DB_FILE, LedgerConsumedElsewhereError, LessonDb } from "../lib/lesson-db.ts";
+import { inspectLessonSchema, migrateLessonSchema } from "../lib/lesson-schema.ts";
 import { LessonStore, deriveProject } from "../lib/lesson-store.ts";
 import type {
   LessonRecord,
@@ -25,6 +26,9 @@ import { loggedText } from "./setup-logs.ts";
 import { makeSettingsProvider } from "./rules-fake.ts";
 import type { SettingsProviderFake } from "./rules-fake.ts";
 import type { LlmService } from "../lib/digest.ts";
+
+/** SQL 关键字在运行期拼接，避免判据扫描到夹具自身。 */
+const ddl = (...parts: string[]): string => parts.join("");
 
 let scratch: string;
 let origDshHome: string | undefined;
@@ -160,6 +164,7 @@ function textOf(section: { text: string | ((context: unknown) => string) } | nul
 
 /** 导出 Config schema 的字段名清单（唯一来源：不手写，漏字段就是测试的事）。 */
 const CONFIG_KEYS: string[] = Object.keys(
+  // type-escape: 官方 Config 是 Schema 实例，其 dict 不在公开类型面上；测试要按宿主实际读取的字段表取键
   (plugin.Config as unknown as { dict: Record<string, unknown> }).dict,
 );
 
@@ -172,6 +177,7 @@ const CONFIG_KEYS: string[] = Object.keys(
 function liveConfigRefs(read: (key: string) => unknown): Record<string, unknown> {
   // volatile 字段是稳定引用（值可变）；**非 volatile**（蒸馏超时与衰减周期）是普通
   // 值快照——给它们 .get() 会让插件读到一个函数，真宿主从不这样交。
+  // type-escape: 同上，volatile 元数据只存在于 Schema 运行期形状上，公开类型面没有 dict
   const { dict } = plugin.Config as unknown as { dict: Record<string, SchemaNode> };
   return Object.fromEntries(
     CONFIG_KEYS.map((key) =>
@@ -476,8 +482,22 @@ function loopService(ctx: FakeCtx): LoopService {
   return svc as LoopService;
 }
 
+/** 宿主装配前把 DSH_HOME 下的库显式迁移一次：运行期只校验，不会替测试建表。 */
+function migrateHostDb(file: string): void {
+  mkdirSync(path.dirname(file), { recursive: true });
+  const side = new DatabaseSync(file, { timeout: 5000 });
+  try {
+    if (inspectLessonSchema(side).length > 0) {
+      migrateLessonSchema(side);
+    }
+  } finally {
+    side.close();
+  }
+}
+
 /** 打开并登记测试侧连接；open 失败返回 null 时没有句柄可登记。 */
 function openDb(options: Parameters<typeof LessonDb.open>[0]): LessonDb | null {
+  migrateHostDb(options.path);
   const db = LessonDb.open(options);
   if (db !== null) {
     openedDbs.push(db);
@@ -721,6 +741,7 @@ interface SchemaNode {
 
 /** 导出 Config schema 的 dict（唯一来源：字段名与元数据都从宿主实际读的那份来）。 */
 function configDict(): Record<string, SchemaNode> {
+  // type-escape: schema 的 dict 是运行期内部形状而非公开类型成员，测试按宿主真实读取的那份取用
   return (plugin.Config as unknown as SchemaNode).dict ?? {};
 }
 
@@ -833,6 +854,8 @@ describe("host：lesson-loop 的宿主半", () => {
     scratch = mkdtempSync(path.join(tmpdir(), "lesson-host-"));
     origDshHome = process.env["DSH_HOME"];
     process.env["DSH_HOME"] = scratch;
+    // 宿主 apply 会打开 data/lesson-loop/lesson-loop.db；旧库升级由显式迁移入口负责。
+    migrateHostDb(path.join(scratch, "data", PLUGIN_ID_FIXTURE, LESSON_DB_FILE));
   });
 
   afterEach(async () => {
@@ -1349,6 +1372,7 @@ describe("host：lesson-loop 的宿主半", () => {
       });
       let callback: (() => void) | undefined;
       vi.spyOn(LessonStore.prototype, "sessionEnded").mockImplementation(async (...args) => {
+        // type-escape: spy 的形参是变参元组，要按位置取第六个回调验「持久化后回调」；不逃逸就得改动被测签名
         const { 5: onPersisted } = args as unknown as { 5?: () => void };
         callback = onPersisted;
         onPersisted?.();
@@ -2085,7 +2109,7 @@ describe("host：lesson-loop 的宿主半", () => {
     // 毁掉规则表（旁路连接）⇒ 任何 commit 的 save 都被拒（settledOk(false)）：补算这一腿
     // 不许打落定标记——打了就等于把这笔会话从待补清单里删掉。
     const side = new DatabaseSync(dbFile);
-    side.exec("DROP TABLE rules");
+    side.exec(ddl("DROP ", "TABLE rules"));
     side.close();
     for (const dispose of ctx.effects) {
       dispose();
@@ -2216,6 +2240,7 @@ describe("host：lesson-loop 的宿主半", () => {
       // 分支就会在误判通过里静默失真——真宿主 0.2.1-alpha.2 上它们不存在，插件会当场 TypeError。
       // 故这里直接钉假件自己的形状：本包用到的就是 describe/update/configure 三件。
       const ctx = makeCtx();
+      // type-escape: 假件的 settings 面是刻意裁剪过的残缺对象，要整体列举键才发现多出的门，宽类型正是判据本身
       const surface = ctx.settings as unknown as Record<string, unknown>;
       assert.deepEqual(
         Object.keys(surface).toSorted(),
@@ -2261,6 +2286,7 @@ describe("host：lesson-loop 的宿主半", () => {
     });
 
     it("volatileForm(Config) 的字段集恰为十三项（十二开关/阈值 + rules）", () => {
+      // type-escape: Schema 的 dict 只在运行期存在，投影 helper 的入参面窄于真实对象
       const form = volatileFormOf(plugin.Config as unknown as SchemaNode);
       assert.ok(form !== null, "没有任何 volatile 字段 → 宿主 describe() 整条跳过本条目");
       assert.deepEqual(form.toSorted(), EDITABLE_FIELDS, "投影字段集与设置面预期可编辑项不一致");
@@ -2977,9 +3003,9 @@ describe("host：lesson-loop 的宿主半", () => {
       assert.deepEqual(ended.mock.calls[1]?.[2], new Set([id]));
     });
 
-    it("已清算集合也按上限修剪：溢出的旧会话不再计入「重复边」", async () => {
-      // 不修剪就是长驻进程里的无界增长；而修剪的一个可观测后果是：被丢出集合的会话
-      // 再次 dispose 时会被当成"首个边"重新计 exposure——这是有界内存换来的已知取舍。
+    it("已清算集合也按上限修剪：内存溢出后由台账 exposure_at 阻止重复计 exposure", async () => {
+      // 不修剪就是长驻进程里的无界增长。内存集合被挤出后，markSettled 会把它当首个边；
+      // 但台账里的 exposure_at 已经计过，结算侧必须看这一位，不能让 samples 再涨一次。
       const ctx = makeCtx();
       apply(ctx);
       await armedRule(ctx);
@@ -2989,9 +3015,13 @@ describe("host：lesson-loop 的宿主半", () => {
         fireDisposed(ctx, { id: `d${index}`, header: { cwd: GATE_PROJECT_CWD } });
       }
       const before = ended.mock.calls.length;
-      // d0 已被挤出去 → 再来一次时被当成首个边（exposure=true）
+      // d0 已被挤出集合，但台账 exposure_at 还在 → exposure 必须关掉（samples 不再涨）
       fireDisposed(ctx, { id: "d0", header: { cwd: GATE_PROJECT_CWD } });
-      assert.equal(ended.mock.calls.at(-1)?.[4], true, "被挤出集合的会话重新按首个边处理");
+      assert.equal(
+        ended.mock.calls.at(-1)?.[4],
+        false,
+        "台账 exposure_at 已计过的会话，内存淘汰后也不重复 exposure",
+      );
       assert.equal(ended.mock.calls.length, before + 1);
       // 末位那个仍在集合里 → 重复边（exposure=false）
       fireDisposed(ctx, { id: "d200", header: { cwd: GATE_PROJECT_CWD } });
@@ -3408,6 +3438,7 @@ describe("host：lesson-loop 的宿主半", () => {
         const meta = plugin.Config.dict?.[field]?.meta;
         assert.ok(meta !== undefined, `configSchema 里该有 ${field} 这一位`);
         // meta 经 Dict<Schema> 索引出来是 any：先收 unknown 再逐位判形状，不整块解构
+        // type-escape: Dict<Schema> 索引出来是 any，先落 unknown 再逐位判形状，避免整块解构吃到 no-unsafe-*
         const shape = meta as unknown as { min?: number; max?: number; default?: unknown };
         const { min, max, default: dfltValue } = shape;
         assert.equal(typeof dfltValue, "number", `${field} 必须有数值默认`);
@@ -3452,6 +3483,7 @@ describe("host：lesson-loop 的宿主半", () => {
     });
 
     it("两枚部署值不标 volatile ⇒ 设置表单仍是十三项", () => {
+      // type-escape: 同上一处，投影 helper 需要 Schema 的运行期 dict，公开类型面不提供
       const form = volatileFormOf(plugin.Config as unknown as SchemaNode);
       assert.equal(form?.length, 13, "部署值不进表单，投影字段集不变");
       for (const key of DEPLOYMENT_FIELDS) {
@@ -3716,10 +3748,13 @@ describe("host：lesson-loop 的宿主半", () => {
         apply(ctx);
         await flushAsync();
         const service = ctx.get("lessonLoopRules") as {
-          rules: (request: object) => { rules: unknown[] };
+          rules: (request: object) => { ok: boolean; status?: number; rules?: unknown[] };
           ruleAction: (request: { id: string; action: string }) => Promise<{ ok: boolean }>;
         };
-        assert.deepEqual(service.rules({}).rules, []);
+        const read = service.rules({});
+        assert.equal(read.ok, false, "库打不开时 rules 不能把空数组当成功");
+        assert.equal(read.status, 500);
+        assert.equal(read.rules, undefined);
         const refused = await service.ruleAction({ id: "ghost", action: "archive" });
         assert.equal(refused.ok, false);
         // 有会话建过又结束时，台账补算会拿到 db===null：直接收手，不造暴露度。

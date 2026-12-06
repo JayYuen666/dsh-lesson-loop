@@ -15,7 +15,9 @@ import { schemaCoverageProblems } from "./schema-coverage.ts";
 
 // 模块表 id 必须等于包名（dsh 的 client-modules 只扫裸包名条目并按包名建键）：
 // 断言两侧同源，验的是「构建器取了 package.json 的 name」，改名不再需要改测试。
+// oxfmt-ignore
 const PKG_NAME = (
+  // type-escape: 包名形状只取 name；JSON.parse 回 any 不收窄则类型感知 lint 逐处报 no-unsafe-member-access
   JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as unknown as {
     name: string;
   }

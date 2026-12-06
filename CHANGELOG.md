@@ -2,6 +2,54 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The deviations below are deliberate: version headings carry no release date (publish times are recorded by the registry — `npm view <package> time`), and a release may add sections beyond the standard six, such as `Not changed, deliberately`.
 
+## 0.1.20
+
+### alpha.4 宿主适配与运行期健壮性
+
+本版把发布口径抬到 dsh `0.2.3-alpha.4`，并修复只读审计列出的持久化边界问题；运行期变化见下方 `Changed` / `Fixed`。
+
+### Added
+
+- **Gate entry point and three scripts.** `scripts/gates.mjs` calls `gatesCli()`; `package.json` gains `check:gates` (`node scripts/gates.mjs run --all`), `check:close` (`run --close`, which additionally runs the expensive `tests` and `lockfile` gates) and `check:report` (`run --report`, advisory only), The `check` chain is now two-phase: `check:pre` (`run --pre`, the 16 source-only gates) runs before `build`, so a tree with type errors, lint violations or formatting drift never gets bundled first; `check:post` (`run --post`, `coverage` and `assembly-smoke`) runs after `test` — the coverage gate reads the `coverage/coverage-summary.json` that `test` writes, so running it earlier would report a stale artefact. `check:gates` (`run --all`) stays as the one-shot entry that runs all 18 gates.
+- **Checker tables.** `typecheckChecks` runs `presetTsc` over all five programs (`tsconfig.json` / `tsconfig.host.json` / `tsconfig.client.json` / `tsconfig.client-tests.json` / `tsconfig.build-scripts.json`); `lintChecks` is `presetOxlint()` + `presetMarkdownlint(markdownlintConfigPath())` + `presetSvglint()`; `formatChecks` is `presetOxfmt()`. The `unchecked` whitelist gives each entry a `checkedBy` and a `reason`: `.gitattributes` / `.gitignore` / `.npmrc` / `LICENSE` / `pnpm-lock.yaml`.
+- **`.gates/baseline.json` is committed, the assembly evidence is generated at run time.** The first is the ratchet baseline for the 13 counted gates (`lint` keeps no entries; the four report gates never gate; every counter is zero here). The assembly evidence (a real host boots, the probe answers HTTP 200 with a JSON `ok`, and the child process is still alive) is now captured on the spot by `node scripts/gates.mjs record --live` into `.gates/assembly.json`, which is gitignored and no longer committed — evidence proves "this run on this machine", and committing it would only hand the next checkout a reading unrelated to its own artefacts. CI does not run this phase: it runs `check:ci` (the `check` chain minus the trailing `check:post`), so the assembly evidence is captured locally with `record --live`.
+- **`devDependencies` gain `markdownlint-cli2` and `svglint`** through the root catalog.
+- **An explicit migration path for the rule database.** `scripts/migrate-lessons.mjs` creates the tables and adds the columns; `lib/lesson-schema.ts` holds the DDL, `LESSON_SCHEMA_VERSION = 2` and `inspectLessonSchema` / `assertLessonSchema` / `migrateLessonSchema`. The runtime now only validates, and an unmigrated database names the script to run instead of half-creating a schema.
+
+### Changed
+
+- **The publish workflow matches CI.** `publish.yml` now runs `check:ci` plus `node scripts/gates.mjs run --only coverage` instead of the full `check`: a clean checkout has no `.gates/assembly.json`, so assembly-smoke would report no evidence and block the release. Coverage is still enforced before packing.
+- **Runtime DDL is gone.** Opening the database no longer creates or alters anything: `lib/lesson-db.ts` checks the table and column set and reports `lesson-loop schema is not migrated` when the stored `meta.schema_version` is below 2. The script is idempotent (every DDL statement is `IF NOT EXISTS`, and columns are checked against `PRAGMA table_info` first), so re-running it is safe.
+- **Type escapes carry a reason.** All 22 `as unknown as` sites now state `type-escape: <reason>` in the same comment; the `type-escapes` gate counts the four buckets separately and only ratchets down, and a missing reason is red.
+- **Silent catches are waived explicitly.** 29 `catch` sites gained a `gates-allow: <reason>` marker stating why the failure is not actionable there; waived hits are still counted in the gate's `facts` instead of disappearing.
+- **The POSIX-only tests moved out of the test bodies.** The three `skipIf` calls left in the suite are gone: the permission- and stat-mode-dependent cases now live in `test/platform/posix/{derive-project,ledger-mode,lesson-db-mode}.test.ts`, and `vitest.config.ts` decides whether to collect that directory via `posixModeSuiteAvailable()` from `test/platform/posix/env.ts`. `skipped` in the report is therefore always zero — an excluded file is not a test that ran and skipped.
+- **Node.js 下限统一为 `>=24.22.3`。** `engines.node` 从 `^24.22.3 || >=26.13.1` 改为 `>=24.22.3`，两份 README 与生成物口径同步；宿主自身仍按自己的 `engines.node` 决定能否启动。
+- **宿主支持窗口与开发基线同步。** `engines.dsh`、`@deepseek-ai/dsh-*` peer 与 devDependencies 统一到 `0.2.3-alpha.4`；cordis / schemastery 随宿主族到 `4.2.0-alpha.3` / `3.20.0-alpha.3`。两份 README 的窗口、开发钉版与徽章同步。
+- 用户消息操作槽与 digest 活动源经复核仍不落地：前者与官方 `message-feedback` 写口重叠，后者没有跨调用持续作业可上报。
+
+### Fixed
+
+- **重复执行迁移脚本不再清空 v2 待计队列。** `migrateLessonSchema` 先读 `meta.schema_version`：只有从更低版本升级时才清空已结算行的 `violated` / `passed`；同版本是空操作，高于本构建的库在**任何 DDL 之前**就拒绝（不降级、不补表、不覆盖版本号）。`inspectLessonSchema` 同步把未来版本报成 issue。
+- **规则库读坏不再被当成“成功的空库”。** `stats()` 与 `rules()` 和 `ruleDetail()` 一样先确认规则可读；坏行/坏 payload 走 500 回执，不再把空数组交给设置卡。
+- **SQLite 规则写路径也执行证据上限。** 证据收敛从 `rules-layout.ts` 抽到 `rule-evidence.ts`，首次落盘同样只保留每卡最近 5 条、单条 detail 400 字；旧 settings-CAS 路径共用同一份实现，存量行不自动重写。存量证据上的超长 `digestKey` 在归一时按“没有键”处理，不能借整卡 payload 绕过上限。
+- **调低 `maxLessonsBytes` 立即收回已有流水。** JSONL 与 SQLite 的 `LessonsLog` 都新增 `trim(maxBytes)`；构造、`setMaxLessonsBytes` 与每次追加都会按当前上限裁尾，0 仍表示不设上限；裁剪失败只记 `lesson trim failed:`，不影响设置回调。
+- **规则读加缓存且写后失效。** `loadRules` 以 `dataVersion + rulesLocalWrites` 为键缓存成功读数，返回深拷贝；本连接保存规则后同时推进两个写计数，坏行读数也缓存，轮询不再重复解析同一段坏 payload 或重复刷日志。
+- **`session_ledger` 有保留上限。** 默认保留最近 10,000 条“已结算且队列为空”的行，按 `settled_at DESC, updated_at DESC, rowid DESC` 裁剪；未结算或有队列的行永不裁。裁剪失败只记 `ledger prune failed:`，不阻断打开与待办读取。
+- **`/lessons-digest` 对同一批差评幂等。** 候选证据带 `digestKey`（会话、项目、差评与上下文的 SHA-256）；同一键重复执行不再追加证据、不再累加 `occurrences`，回执标 `duplicate: true`，既不谎报 `created` 也不谎报 `dropped`。批次键另按每卡最近 32 个单独落卡，证据只留 5 条时不会把幂等键一起挤出窗口；旧版本只写在证据里的键会在重复命中时回填到卡上，碎片归并也把源卡的键并进主卡。
+- **内存清算集合淘汰后不再重复计 exposure。** 结算前查台账的 `exposure_at`；即使 `settledSessions` 因上限丢掉了旧会话，只要台账行还在，就不会把同一场会话再算一次 samples。台账行本身被保留上限裁掉时仍退回到内存判断。
+
+### Tests
+
+- `test/db-fixture.ts` builds a v1 database from the same DDL the migration reads, so the upgrade path is exercised against real SQLite rather than a mocked handle. `test/lesson-db.test.ts` covers the refusal on an unmigrated database, the missing-column and mid-version cases, and rolls the migration back to prove the error path is reachable.
+- 新增用例覆盖：v2 已结算行重复迁移不清队列、未来版本拒绝降级且不补结构；坏规则库 stats/rules 的 500 回执；首写证据收敛与存量超长 `digestKey` 归一；构造/调低上限即时裁剪与裁剪失败只日志；规则读缓存深拷贝与坏读缓存；台账保留上限与裁剪失败；重复 digest 幂等（含证据窗口挤掉旧键、碎片归并保留批次键）；内存淘汰后由 `exposure_at` 阻止重复 exposure。
+- `typecheck` 与全量 vitest 通过；构建产物与版本号同步。
+  This release puts the repository behind the shared gate engine. `scripts/gates.mjs` is now the single entry point: typecheck, lint, format, dependency cycles, secrets, silent skips, silent catches, coverage, runtime DDL, relative escapes, I/O fault tolerance, type escapes and the assembly smoke all run through `@jayyuen66/dsh-plugin-shared/tool/gates`, and this repo only declares the checker tables, the migration files and the whitelist.
+
+### Docs
+
+- **README 精简。** 删除与设置卡重复的字段清单、内部装配细节与重复的 shared 下限段落；目录（TOC）退役，章节按「它做什么 → 安装 → 验证 → 不提供什么 → 用法/边界 → 设置 → 数据与隐私 → 已知边界 → 开发」收敛。
+- **设置段去重。** 四个开关只保留一行语义，默认值交给卡片提示；部署表保留三枚卡外值。
+
 ## 0.1.19
 
 shared moves to `^0.3.3` through the catalog (both READMEs follow); the dev-toolchain catalog and CI move to the current pins (oxfmt 0.81.0 / oxlint 1.96.0 / vite 8.4.1, pnpm 12.25.1).

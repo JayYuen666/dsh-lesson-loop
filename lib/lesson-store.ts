@@ -28,12 +28,19 @@
 // 旧设置面只作为迁移输入（createRulesRepository 的合成面，不生产写回）。
 
 import { randomUUID } from "node:crypto";
-import { deriveProjectKey, arrayOf, fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/tool";
+import {
+  deriveProjectKey,
+  arrayOf,
+  errorText,
+  fieldOf,
+  isRecord,
+} from "@jayyuen66/dsh-plugin-shared/tool";
 import type { LessonLoopMessages } from "./messages.ts";
 import type { RuleActionName } from "./rules-shape.ts";
 // 事件流水的写到磁配置内容（追加/读取/磁盘保险丝）在 lib/lesson-jsonl.ts：这一层的失败纪律是"只日志、
 // 不抛穿热路径"，与本文件的规则库 CAS 回执是两件事，因此分家。
-import { appendJsonl, readJsonl } from "./lesson-jsonl.ts";
+import { appendJsonl, readJsonl, trimJsonl } from "./lesson-jsonl.ts";
+import { MAX_DIGEST_KEYS } from "./rule-evidence.ts";
 // 键的算法（签名归一 + 类别级稳定签名 + 归并键）与正文起草各自成层：写入侧、查找侧、迁移侧
 // 与 lib/statement-draft.ts 必须算出同一个串，一处漏调就长成"写得进、查不到"的键漂移。
 import {
@@ -148,7 +155,7 @@ function sourceFallbackReason(raw: unknown): { described: string; reason: string
         reason: `类型是 ${typeof raw}`,
       };
     } catch {
-      detail = { described: Object.prototype.toString.call(raw), reason: `类型是 ${typeof raw}` };
+      return { described: Object.prototype.toString.call(raw), reason: `类型是 ${typeof raw}` };
     }
   }
   return detail;
@@ -279,6 +286,9 @@ export interface RuleEvidence {
    *  键负责汇聚、证据负责可追溯：卡片按类别命中一次教训时，"是哪条路径/哪条命令"
    *  只存在这里。未发生折叠（签名即键）时不落此字段，避免同一串存两份。 */
   signature?: string;
+  /** 蒸馏批次的幂等键：同一批差评重复执行 /lessons-digest 时，同一张候选卡上只会留
+   *  一条该批次的证据，occurrences 也不再累加。缺省 = 非蒸馏来源（report/人工补录）。 */
+  digestKey?: string;
 }
 
 /** 规则卡：教训的蒸馏形态与度量载体。 */
@@ -318,6 +328,10 @@ export interface RuleCard {
   lastSuppressedAt?: number;
   /** 原始证据（教训全量 detail，按时间序追加，不截断）。 */
   evidence: RuleEvidence[];
+  /** 最近若干个蒸馏批次键：与 evidence 分开保存，证据按 5 条收敛时不会把幂等键一起
+   *  挤掉。超过 {@link MAX_DIGEST_KEYS} 的极旧批次会按有界保留窗口被丢弃。缺省 = 从未
+   *  跑过蒸馏的卡（存量卡也不写空数组）。 */
+  digestKeys?: string[];
   origin: RuleOrigin;
 }
 
@@ -413,6 +427,9 @@ export interface LessonsLog {
   readonly append: (record: LessonRecord, maxBytes: number) => void;
   readonly recent: (project?: string, limit?: number) => LessonRecord[];
   readonly count: () => number;
+  /** 把已有流水收到 `maxBytes` 以内（0 = 不设上限，直接返回）。设置项调低时由
+   *  {@link LessonStore.setMaxLessonsBytes} 主动调用；追加路径仍会先裁后写。 */
+  readonly trim: (maxBytes: number) => void;
 }
 
 /** 蒸馏补录（addCandidate）的回执：卡（计划态）+ **它是否真的落库**。
@@ -422,6 +439,9 @@ export interface LessonsLog {
 export interface CandidateReceipt {
   readonly card: RuleCard;
   readonly persisted: boolean;
+  /** true = 同一批次（digestKey）已经在这张候选卡上计过，本次没有追加证据/累加计数。
+   *  调用方（/lessons-digest）据此把"重复执行"与"落库失败"分开：前者不是 dropped。 */
+  readonly duplicate?: boolean;
 }
 
 /**
@@ -484,6 +504,56 @@ export function deriveProject(cwd: unknown): string {
  *  读写两侧都不写 undefined 键——exactOptionalPropertyTypes 下键存在与否有语义）。 */
 function nonEmptyString(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+/** 蒸馏幂等键：非空字符串且不超过 128 字符（调用方用 64 位十六进制摘要）。
+ *  超限的键宁可当作没有——它会进证据并被整卡序列化，不能让一个恶意/漂移值把卡撑大。 */
+function digestKeyOf(value: unknown): string | undefined {
+  const key = nonEmptyString(value);
+  return key !== undefined && key.length <= 128 ? key : undefined;
+}
+
+/** 卡上批次键数组的归一：只收合法键、去重、按时间序保留最近 N 个；空数组不落字段。 */
+function digestKeysOf(value: unknown): string[] {
+  const out: string[] = [];
+  for (const item of unknownArray(value)) {
+    const key = digestKeyOf(item);
+    if (key !== undefined && !out.includes(key)) {
+      out.push(key);
+    }
+  }
+  return out.slice(-MAX_DIGEST_KEYS);
+}
+
+/** 卡上是否已经记过这个批次键：卡上键先判（保留更久），证据键兜住存量卡。 */
+function hasDigestKey(card: RuleCard, digestKey: string): boolean {
+  return (
+    card.digestKeys?.includes(digestKey) === true ||
+    card.evidence.some((row) => row.digestKey === digestKey)
+  );
+}
+
+/** 把新批次键追加到卡上并裁到上限；调用方已确认它不是重复键。 */
+function rememberDigestKey(card: RuleCard, digestKey: string): void {
+  card.digestKeys = [...(card.digestKeys ?? []), digestKey].slice(-MAX_DIGEST_KEYS);
+}
+
+/** 旧版本只把键写在证据里：重复命中时把它回填到卡上，避免证据窗口一过就丢失幂等。 */
+function backfillDigestKey(card: RuleCard, digestKey: string): boolean {
+  if (card.digestKeys?.includes(digestKey) === true) {
+    return false;
+  }
+  rememberDigestKey(card, digestKey);
+  return true;
+}
+
+/** 只在卡上还没有 cwd 时补写；返回值就是“这一笔是否需要落盘”。 */
+function fillCwd(card: RuleCard, cwd: string | undefined): boolean {
+  if (cwd === undefined || card.cwd !== undefined) {
+    return false;
+  }
+  card.cwd = cwd;
+  return true;
 }
 
 /** 一次教训在写入侧的全部要素：键用的签名（已折叠）、证据用的原始签名、可重算桶键
@@ -610,6 +680,12 @@ function normalizeEvidenceRow(value: unknown): RuleEvidence {
   if (original !== undefined) {
     row.signature = original;
   }
+  // 与写入侧的 digestKeyOf 同一条上限：存量卡上的键同样会进整卡 payload，不能只信
+  // “新写入时已经截过”而把一条外部编辑/旧版本的超长键原样带进每一次 CAS 写。
+  const digestKey = digestKeyOf(fieldOf(value, "digestKey"));
+  if (digestKey !== undefined) {
+    row.digestKey = digestKey;
+  }
   return row;
 }
 
@@ -667,6 +743,10 @@ export function normalizeRuleCardRow(value: unknown): RuleCard | null {
   }
   if (lastSuppressedAt !== undefined) {
     row.lastSuppressedAt = lastSuppressedAt;
+  }
+  const digestKeys = digestKeysOf(fieldOf(value, "digestKeys"));
+  if (digestKeys.length > 0) {
+    row.digestKeys = digestKeys;
   }
   return row;
 }
@@ -1058,15 +1138,40 @@ export class LessonStore {
         }
         return count;
       },
+      trim: (maxBytes): void => {
+        trimJsonl(file, maxBytes);
+      },
     };
+    // 启动口径也要收：配置里 maxLessonsBytes 已经是一个比现有流水小的值时，不能等到
+    // 下一次 report 才裁（那之间可能一直只读）。0 = 不设上限，enforce 自己会早退。
+    this.enforceLessonCap();
   }
 
   /** 磁盘保险丝（settings 运行时可调；0 = 不设上限）。这个字段有几个性质不同的写入口：
    *  构造入口的 `boot.maxLessonsBytes` 由 host schema（`natural().max(1GiB).default(0)`）兜住；
    *  `configure` 只收有限数——NaN/±Infinity 直接忽略、保留旧值，不落 0；有限负数才经本方法
-   *  归一成 0。触发点在 `appendUnderFuse`（`maxBytes > 0` 才收缩），不在任何一个写入口。 */
+   *  归一成 0。值**变化**时立刻触发一次容量收敛：只靠下一条教训写入时的 `appendUnderFuse`
+   *  会让"调小上限"在长期没有新上报的库上永不生效（旧流水继续超限）。 */
   public setMaxLessonsBytes(bytes: number): void {
-    this.opts.maxLessonsBytes = Number.isFinite(bytes) && bytes >= 0 ? bytes : 0;
+    const normalized = Number.isFinite(bytes) && bytes >= 0 ? bytes : 0;
+    if (normalized === this.opts.maxLessonsBytes) {
+      return;
+    }
+    this.opts.maxLessonsBytes = normalized;
+    this.enforceLessonCap();
+  }
+
+  /** 按当前上限收回已有流水；失败只记日志（设置回调不能因磁盘错误抛出去）。 */
+  private enforceLessonCap(): void {
+    const maxBytes = Number(this.opts.maxLessonsBytes);
+    if (!Number.isFinite(maxBytes) || maxBytes <= 0) {
+      return;
+    }
+    try {
+      this.lessonsLog.trim(maxBytes);
+    } catch (error) {
+      console.error(`[lesson-loop] lesson trim failed: ${errorText(error)}`);
+    }
   }
 
   /** settings 拉模型：宿主每次 report/decay 前把运行时阈值同步进来（pull，无需订阅）。 */
@@ -1580,6 +1685,8 @@ export class LessonStore {
     detail: string;
     source?: string;
     cwd?: string;
+    /** 蒸馏批次幂等键（同一批差评重复执行时只计一次）；普通人工补录不传。 */
+    digestKey?: string;
   }): Promise<CandidateReceipt> {
     const now = this.now();
     const rawSignature = normalizeSignature(input.signature);
@@ -1587,7 +1694,11 @@ export class LessonStore {
     const raw = input.source ?? LESSONS_DIGEST_SOURCE;
     const source = noteSourceFallback(raw, normalizeLessonSource(raw));
     const cwd = nonEmptyString(input.cwd);
+    const digestKey = digestKeyOf(input.digestKey);
     const key = ruleKey(input.project, input.category, signature);
+    // 写成对象而不是裸 `let`：赋值发生在 commit 回调里，TS 的控制流分析会把回调后的
+    // 裸变量窄化成初值（与 host.ts 的 consume 同一类问题），回执就会永远丢掉 duplicate。
+    const deduped = { hit: false };
     const outcome = await this.commit((cards) => {
       const existing = findByKey(cards, key);
       if (existing !== undefined) {
@@ -1601,12 +1712,23 @@ export class LessonStore {
         // 任何日志都不会发现。想留下这一笔，就在人审时自己写进卡片正文。
         // cwd 是唯一对非候选卡也写的位：它是归属信息、不是蒸馏证据，补上只增不减内容，
         // 而且不补就永远补不上（同一张卡之后仍会命中这一支）。
-        const filledCwd = cwd !== undefined && existing.cwd === undefined;
-        if (filledCwd) {
-          existing.cwd = cwd;
-        }
+        const filledCwd = fillCwd(existing, cwd);
         if (existing.status === "candidate") {
-          existing.evidence.push(evidenceRow(now, source, input.detail, rawSignature, signature));
+          if (digestKey !== undefined && hasDigestKey(existing, digestKey)) {
+            // 同一批差评已经计过一次：不追加证据、不累加 occurrences，也不动 updatedAt。
+            // 判据同时看卡上的批次键与证据：证据只留 5 条，批次键单独保留更久，避免
+            // 同一批在证据被后续上报挤出后又被当作新批次计一次。
+            // 若这一笔只补 cwd，仍按 filledCwd 写盘（归属信息与蒸馏证据是两件事）。
+            const backfilled = backfillDigestKey(existing, digestKey);
+            deduped.hit = true;
+            return { value: existing, write: filledCwd || backfilled };
+          }
+          const evidence = evidenceRow(now, source, input.detail, rawSignature, signature);
+          if (digestKey !== undefined) {
+            evidence.digestKey = digestKey;
+            rememberDigestKey(existing, digestKey);
+          }
+          existing.evidence.push(evidence);
           existing.occurrences += 1;
           existing.updatedAt = now;
           existing.lastSeenAt = now;
@@ -1617,6 +1739,10 @@ export class LessonStore {
         // ——它必须落盘，所以 write 跟随 filledCwd，且刻意不动 updatedAt。
         return { value: existing, write: filledCwd };
       }
+      const evidence = evidenceRow(now, source, input.detail, rawSignature, signature);
+      if (digestKey !== undefined) {
+        evidence.digestKey = digestKey;
+      }
       const card = newRuleCard({
         project: input.project,
         category: input.category,
@@ -1625,16 +1751,23 @@ export class LessonStore {
         origin: LESSONS_DIGEST_SOURCE,
         source,
         lastSeenAt: now,
-        evidence: evidenceRow(now, source, input.detail, rawSignature, signature),
+        evidence,
         ...(cwd === undefined ? {} : { cwd }),
         now,
       });
+      if (digestKey !== undefined) {
+        card.digestKeys = [digestKey];
+      }
       cards.push(card);
       return { value: card, write: true };
     });
     // 回执带 `persisted`：没存住时库里的那一行原样不动（outcome.ok=false），调用方据此
     // 决定回显，不许把计划态当已生效报——见 CandidateReceipt 的注释。
-    return { card: outcome.value, persisted: outcome.ok };
+    return {
+      card: outcome.value,
+      persisted: outcome.ok,
+      ...(deduped.hit ? { duplicate: true } : {}),
+    };
   }
 
   /** 把 source 碎片并入 primary（occurrences/evidence/sources/lastSeenAt 累加；
@@ -1652,6 +1785,13 @@ export class LessonStore {
     }
     primary.occurrences += source.occurrences;
     primary.evidence.push(...source.evidence);
+    if (source.digestKeys !== undefined) {
+      // 幂等键随碎片一起搬：否则迁移把源卡删掉后，同一批差评再次蒸馏会在 primary 上
+      // 重新计一次；仍按同一上限裁剪。
+      primary.digestKeys = [
+        ...new Set([...(primary.digestKeys ?? []), ...source.digestKeys]),
+      ].slice(-MAX_DIGEST_KEYS);
+    }
     primary.sources = [...new Set([...primary.sources, ...source.sources])];
     if (
       source.lastSeenAt !== undefined &&

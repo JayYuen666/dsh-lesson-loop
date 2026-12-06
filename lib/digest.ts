@@ -15,7 +15,7 @@
 // 文本不定义在这里：差评投影在 lib/negative-feedback.ts，system/用户帧拼装与产出解析在
 // lib/digest-prompt.ts。本文件只剩"跑一次蒸馏"（取数 → 发流 → 建卡），三段同一条注入纪律。
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 // 事件形状取官方判别联合，不再本地写 `type?: string; data?: Record<string, unknown>`
 // ——那等于把整张事件表抹平成一个字典，宿主新增/改名事件位在类型上完全隐形。
 // `feedback/message-put` 与 `feedback/message-delete` 由 @deepseek-ai/dsh-message-feedback、
@@ -48,6 +48,7 @@ import { deriveProject } from "./lesson-store.ts";
 import type { LessonStore } from "./lesson-store.ts";
 import { fenceUntrusted, LESSON_SOURCE_KIND } from "./prompt.ts";
 import { collectNegativeFeedback } from "./negative-feedback.ts";
+import type { NegativeFeedback } from "./negative-feedback.ts";
 import {
   buildDigestPrompt,
   digestSystemPrompt,
@@ -295,7 +296,7 @@ async function settleAbandonedStream(stream: Promise<string>): Promise<void> {
   try {
     await stream;
   } catch {
-    // 落定值无人消费：接住它只防 unhandledRejection。
+    // gates-allow: 落定值无人消费，接住它只防 unhandledRejection
   }
 }
 
@@ -420,18 +421,26 @@ const MAX_CANDIDATE_DETAIL_CHARS = 400;
 /** 单条候选的落库回执：null = 落库抛 I/O 异常（已记日志），调用方记 dropped。 */
 type CandidateAttempt = Awaited<ReturnType<LessonStore["addCandidate"]>> | null;
 
+/** 一次蒸馏落库共用的上下文：项目/cwd/提示词/幂等键在一次 run 里固定，按对象传而不是
+ *  六个位置参数——后者会撞 max-params，也容易把 prompt 与 digestKey 的顺序传反。 */
+interface CandidateWriteContext {
+  store: LessonStore;
+  project: string;
+  cwd: string | undefined;
+  prompt: string;
+  digestKey: string;
+}
+
 /** 单条落库（异常折成 null）：单条失败不拖垮整次蒸馏，否则"前面已落库的候选"
  *  会随整体失败一起从回执里消失——用户以为一条都没写，库里却留下了无处对账的卡。
  *
  *  `cwd` 一并落进候选卡（与 report() 的首报同口径）：蒸馏出来的规则要能被"会话当前目录"
  *  的归属判据认出来，否则它只在 project 字符串恰好一致时才注入得到。 */
 async function attemptCandidate(
-  store: LessonStore,
-  project: string,
-  cwd: string | undefined,
+  context: CandidateWriteContext,
   entry: DigestParsedRule,
-  prompt: string,
 ): Promise<CandidateAttempt> {
+  const { store, project, cwd, prompt, digestKey } = context;
   try {
     return await store.addCandidate({
       project,
@@ -440,6 +449,7 @@ async function attemptCandidate(
       statement: entry.statement,
       detail: prompt.slice(0, MAX_CANDIDATE_DETAIL_CHARS),
       source: "lessons-digest",
+      digestKey,
       ...(cwd === undefined ? {} : { cwd }),
     });
   } catch (error) {
@@ -454,11 +464,8 @@ async function attemptCandidate(
  *  （CAS 耗尽 / 端口拒写 / 抛错）**不计进 created**：卡片列表里没有的规则不能回显成
  *  "已蒸馏"，那是让人去卡片上找一张不存在的卡（见 CandidateReceipt 的注释）。 */
 async function persistCandidates(
-  store: LessonStore,
-  project: string,
-  cwd: string | undefined,
+  context: CandidateWriteContext,
   parsed: readonly DigestParsedRule[],
-  prompt: string,
 ): Promise<{ created: DigestCreatedRule[]; dropped: DigestCreatedRule[] }> {
   const acc: { created: DigestCreatedRule[]; dropped: DigestCreatedRule[] } = {
     created: [],
@@ -487,7 +494,7 @@ async function persistCandidates(
     if (entry === undefined) {
       return;
     }
-    const receipt = await attemptCandidate(store, project, cwd, entry, prompt);
+    const receipt = await attemptCandidate(context, entry);
     if (receipt === null) {
       // 这一档没有 card，回执带上报原文。
       acc.dropped.push({
@@ -495,9 +502,18 @@ async function persistCandidates(
         signature: entry.signature,
         statement: entry.statement,
       });
-    } else {
+    } else if (!receipt.persisted) {
+      // 落库失败优先于 duplicate：补 cwd 的重复边也可能写盘失败，先报 dropped 才不谎报。
+      acc.dropped.push({
+        category: receipt.card.category,
+        signature: receipt.card.signature,
+        statement: receipt.card.statement,
+      });
+    } else if (receipt.duplicate !== true) {
+      // 同一批差评已经计过这一条：库里本来就有这张卡，既不是 created 也不是 dropped，
+      // 否则重复执行会把"没新增"讲成"落库失败"。
       // 回显用卡片上真实存下的字段（签名可能已被折叠成类别级稳定键），不是上报原文。
-      acc[receipt.persisted ? "created" : "dropped"].push({
+      acc.created.push({
         category: receipt.card.category,
         signature: receipt.card.signature,
         statement: receipt.card.statement,
@@ -537,6 +553,28 @@ function resolveModelSelection(
   };
 }
 
+/** 一次蒸馏的幂等键：同一会话、同一项目、同一批差评、同一段附加说明 = 同一批。
+ *  只用于**候选证据**去重（addCandidate 的 digestKey），不参与模型请求，也不改变
+ *  "这次要不要调用模型"——重复执行仍会花一次模型调用，但不会再把同一批差评累加到
+ *  候选阈值上（评审时看到的 occurrences 才是真实复发次数）。 */
+function digestRunKey(
+  sessionId: string | undefined,
+  project: string,
+  feedbacks: readonly NegativeFeedback[],
+  extra: string | undefined,
+): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify({
+        sessionId: sessionId ?? "",
+        project,
+        feedbacks,
+        extra: extra ?? "",
+      }),
+    )
+    .digest("hex");
+}
+
 /**
  * 执行一次蒸馏：差评收集 → LLM 归纳 → 建候选规则（origin 'lessons-digest'）。
  * 任何一步失败都抛错由调用方呈现（命令 handler / 端点）。
@@ -568,6 +606,7 @@ export async function runDigest(
   const feedbacks = collectNegativeFeedback(arrayOf(events));
   const cwd = options.cwd ?? session.header?.cwd;
   const project = deriveProject(cwd);
+  const digestKey = digestRunKey(session.id, project, feedbacks, extra);
   const background = lessonsBackground(store, project, messages);
   const prompt = buildDigestPrompt(feedbacks, background, messages, extra);
   const raw = await streamDigestText(llm, resolved, prompt, messages, timeoutMs);
@@ -587,7 +626,10 @@ export async function runDigest(
       `[lesson-loop] digest output: ${String(rejected)} candidate(s) proposed by the model were all rejected by category/statement validation`,
     );
   }
-  const { created, dropped } = await persistCandidates(store, project, cwd, parsed, prompt);
+  const { created, dropped } = await persistCandidates(
+    { store, project, cwd, prompt, digestKey },
+    parsed,
+  );
   return {
     project,
     feedbackCount: feedbacks.length,

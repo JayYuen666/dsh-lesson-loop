@@ -228,6 +228,30 @@ describe("规则读取接口（官方 Typert Remote 源模式）", () => {
     assert.match(loggedText(), /\[lesson-loop\] lessons request failed:/u);
   });
 
+  it("库读坏时 stats/rules 不把空数组当成功：与 detail 同一条 500 回执", () => {
+    const unreadable: LessonRulesDeps = {
+      ...depsOf(),
+      store: {
+        ...depsOf().store,
+        rules: () => [],
+        rulesReadable: () => false,
+      },
+    };
+    const service = serviceOf(unreadable);
+    const stats = service.stats();
+    assert.deepEqual(
+      [stats["ok"], stats["status"], stats["error"]],
+      [false, 500, MESSAGES.zh.errStatsUnavailable],
+    );
+    const rules = service.rules({});
+    assert.deepEqual(
+      [rules.ok, rules.ok ? 0 : rules.status, rules.ok ? "" : rules.error],
+      [false, 500, MESSAGES.zh.errRulesUnavailable],
+    );
+    assert.match(loggedText(), /\[lesson-loop\] stats request failed:/u);
+    assert.match(loggedText(), /\[lesson-loop\] rules request failed:/u);
+  });
+
   it("ruleAction：invalid-statement / statement-too-long → 400（本地化文案）；unchanged → 按成功回执", async () => {
     const invalid = await serviceOf(depsOf("invalid-statement")).ruleAction({
       id: "r",

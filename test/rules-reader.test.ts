@@ -7,7 +7,7 @@
 import { describe, it } from "vitest";
 import assert from "node:assert/strict";
 
-import { createRulesReader } from "../src/rules-reader.ts";
+import { createRulesReader, RULES_DESCRIPTORS } from "../src/rules-reader.ts";
 import { RULES_REMOTE_NAMESPACE } from "../lib/rules-shape.ts";
 
 /** 一次成功回执的命名空间宿主服务（五个方法齐全，`isRulesNamespace` 才认）。 */
@@ -152,5 +152,154 @@ describe("客户端规则读取接口：$mount 的缓存纪律", () => {
     assert.ok(reader !== undefined);
     // 收窄成 RuleDetailReply 的旧签名会把这份回执当成功读，evidence 变 undefined。
     assert.deepEqual(await reader.ruleDetail("ghost"), failure);
+  });
+});
+
+/** 取某枚方法的 strict codec（descriptor 是客户端贡献的唯一来源）。 */
+function codecOf(method: string): { create: () => { parse: (value: unknown) => unknown } } {
+  const descriptor = RULES_DESCRIPTORS.find((item) => item.method === method);
+  assert.ok(descriptor !== undefined, `缺少 ${method} 的 descriptor`);
+  const [parameter] = descriptor.parameters;
+  assert.ok(parameter !== undefined, `${method} 缺少 parameters[0]`);
+  // type-escape: descriptor codec 静态只暴露最小面，测试只驱动 create/parse
+  return parameter.codec as unknown as {
+    create: () => { parse: (value: unknown) => unknown };
+  };
+}
+
+describe("客户端规则读取接口：strict codec 的入参归一", () => {
+  it("rules：project 缺失/字符串两种形状；非字符串拒绝", () => {
+    const { parse } = codecOf("rules").create();
+    assert.deepEqual(parse({}), {});
+    assert.deepEqual(parse({ project: "p" }), { project: "p" });
+    assert.throws(() => parse({ project: 1 }), /rules request project must be a string/u);
+    assert.throws(() => parse(null), /rules request must be an object/u);
+  });
+
+  it("lessons：project 与 limit 都可缺省；负数/非有限/非数拒绝", () => {
+    const { parse } = codecOf("lessons").create();
+    assert.deepEqual(parse({}), {});
+    assert.deepEqual(parse({ project: "p", limit: 0 }), { project: "p", limit: 0 });
+    assert.deepEqual(parse({ limit: 3 }), { limit: 3 });
+    assert.throws(() => parse({ limit: -1 }), /non-negative finite number/u);
+    assert.throws(() => parse({ limit: Number.POSITIVE_INFINITY }), /non-negative finite number/u);
+    assert.throws(() => parse({ limit: "3" }), /non-negative finite number/u);
+  });
+
+  it("rule-action：id/action 必填，statement 可选", () => {
+    const { parse } = codecOf("ruleAction").create();
+    assert.deepEqual(parse({ id: "x", action: "arm" }), { id: "x", action: "arm" });
+    assert.deepEqual(parse({ id: "x", action: "arm", statement: "s" }), {
+      id: "x",
+      action: "arm",
+      statement: "s",
+    });
+    assert.throws(() => parse({ id: "x" }), /requires string id and action/u);
+    assert.throws(
+      () => parse({ id: "x", action: "arm", statement: 1 }),
+      /statement must be a string/u,
+    );
+  });
+
+  it("rule-detail：cursor 可缺省，存在时必须是非负整数", () => {
+    const { parse } = codecOf("ruleDetail").create();
+    assert.deepEqual(parse({ id: "x" }), { id: "x" });
+    assert.deepEqual(parse({ id: "x", cursor: 0 }), { id: "x", cursor: 0 });
+    assert.throws(() => parse({ id: "x", cursor: -1 }), /non-negative integer/u);
+    assert.throws(() => parse({ id: "x", cursor: 1.5 }), /non-negative integer/u);
+    assert.throws(() => parse({ cursor: 1 }), /requires a string id/u);
+  });
+});
+
+describe("客户端规则读取接口：五枚方法的入参与回执", () => {
+  it("rules/lessons/ruleDetail/ruleAction 都经命名空间方法并原样交回 value", async () => {
+    const calls: { method: string; request: unknown }[] = [];
+    const remote = { $mount: async () => (): undefined => undefined };
+    const namespace = {
+      stats: async () => ({ ok: true, value: { armed: 1 } }),
+      rules: async (request: unknown) => {
+        calls.push({ method: "rules", request });
+        return { ok: true, value: { rules: [] } };
+      },
+      lessons: async (request: unknown) => {
+        calls.push({ method: "lessons", request });
+        return { ok: true, value: { lessons: [] } };
+      },
+      ruleDetail: async (request: unknown) => {
+        calls.push({ method: "ruleDetail", request });
+        return { ok: true, value: { ok: true, id: "x", evidence: [], nextCursor: null } };
+      },
+      ruleAction: async (request: unknown) => {
+        calls.push({ method: "ruleAction", request });
+        return { ok: true, value: { ok: true, id: "x", action: "arm" } };
+      },
+    };
+    const reader = createRulesReader(ctxOf(remote, namespace));
+    assert.ok(reader !== undefined);
+
+    assert.deepEqual(await reader.rules(), { rules: [] });
+    assert.deepEqual(await reader.rules({ project: "p" }), { rules: [] });
+    assert.deepEqual(await reader.lessons(), { lessons: [] });
+    assert.deepEqual(await reader.lessons({ limit: 3 }), { lessons: [] });
+    assert.deepEqual(await reader.ruleDetail("x"), {
+      ok: true,
+      id: "x",
+      evidence: [],
+      nextCursor: null,
+    });
+    assert.deepEqual(await reader.ruleDetail("x", 4), {
+      ok: true,
+      id: "x",
+      evidence: [],
+      nextCursor: null,
+    });
+    assert.deepEqual(await reader.ruleAction("x", "arm"), { ok: true, id: "x", action: "arm" });
+    assert.deepEqual(await reader.ruleAction("x", "arm", "s"), {
+      ok: true,
+      id: "x",
+      action: "arm",
+    });
+    assert.deepEqual(calls, [
+      { method: "rules", request: {} },
+      { method: "rules", request: { project: "p" } },
+      { method: "lessons", request: {} },
+      { method: "lessons", request: { limit: 3 } },
+      { method: "ruleDetail", request: { id: "x" } },
+      { method: "ruleDetail", request: { id: "x", cursor: 4 } },
+      { method: "ruleAction", request: { id: "x", action: "arm" } },
+      { method: "ruleAction", request: { id: "x", action: "arm", statement: "s" } },
+    ]);
+  });
+
+  it("命名空间不是对象 → 错误文案点名（不是对象）", async () => {
+    const remote = { $mount: async () => (): undefined => undefined };
+    const reader = createRulesReader(ctxOf(remote, 42));
+    assert.ok(reader !== undefined);
+    await assert.rejects(async () => reader.stats(), /（不是对象）/u);
+  });
+});
+
+describe("客户端规则读取接口：网关拒绝回执", () => {
+  it("ok:false → 抛 `code: message`（五枚方法共用一条判据）", async () => {
+    const remote = { $mount: async () => (): undefined => undefined };
+    const failure = { ok: false as const, error: { code: "gateway/denied", message: "拒绝" } };
+    const namespace = {
+      stats: async () => failure,
+      rules: async () => failure,
+      lessons: async () => failure,
+      ruleAction: async () => failure,
+      ruleDetail: async () => failure,
+    };
+    const reader = createRulesReader(ctxOf(remote, namespace));
+    assert.ok(reader !== undefined);
+    await Promise.all(
+      [
+        async () => reader.stats(),
+        async () => reader.rules(),
+        async () => reader.lessons(),
+        async () => reader.ruleDetail("x"),
+        async () => reader.ruleAction("x", "arm"),
+      ].map((read) => assert.rejects(read, /gateway\/denied: 拒绝/u)),
+    );
   });
 });

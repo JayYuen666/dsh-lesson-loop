@@ -590,6 +590,63 @@ describe("digest 蒸馏流水线", () => {
       assert.equal(r2.feedbackCount, 0);
     });
 
+    it("同一批差评重复执行 → 候选不重复累计，回执既不谎报 created 也不谎报 dropped", async () => {
+      const store = makeStore();
+      const events: readonly SessionEvent[] = [negativePut("m1", "门禁又没过")];
+      const options = { ...runZh, events };
+      const first = await runDigest(
+        store,
+        fakeSession(),
+        fakeLlm(GATE_FAILURE_JSON),
+        { provider: "prov", model: "m1" },
+        options,
+      );
+      const second = await runDigest(
+        store,
+        fakeSession(),
+        fakeLlm(GATE_FAILURE_JSON),
+        { provider: "prov", model: "m1" },
+        options,
+      );
+
+      assert.equal(first.created.length, 1);
+      assert.equal(second.created.length, 0, "重复批次不是新建");
+      assert.equal(second.dropped.length, 0, "重复批次也不是落库失败");
+      assert.equal(store.rules().length, 1);
+      assert.equal(store.rules()[0]?.occurrences, 1, "同一批差评不重复推高阈值");
+      assert.equal(store.rules()[0]?.evidence.length, 1);
+    });
+
+    it("重复边的补 cwd 写盘失败 → 仍进 dropped，不许被 duplicate 吞掉", async () => {
+      const store = makeStore();
+      const events: readonly SessionEvent[] = [negativePut("m1", "门禁又没过")];
+      const options = { ...runZh, events };
+      await runDigest(
+        store,
+        fakeSession(),
+        fakeLlm(GATE_FAILURE_JSON),
+        { provider: "prov", model: "m1" },
+        options,
+      );
+      const card = store.rules()[0]!;
+      const add = vi
+        .spyOn(store, "addCandidate")
+        .mockResolvedValue({ card, persisted: false, duplicate: true });
+      try {
+        const second = await runDigest(
+          store,
+          fakeSession(),
+          fakeLlm(GATE_FAILURE_JSON),
+          { provider: "prov", model: "m1" },
+          options,
+        );
+        assert.equal(second.created.length, 0, "没写进去的重复边不许算 created");
+        assert.equal(second.dropped.length, 1, "写盘失败必须如实进 dropped");
+      } finally {
+        add.mockRestore();
+      }
+    });
+
     it("候选没写进规则库 → 落进 dropped 而不是 created（库里没有的卡不许算已蒸馏）", async () => {
       const scripted = scriptedRulesRepository({ outcomes: ["rejected"] });
       const store = new LessonStore({
@@ -756,6 +813,7 @@ describe("digest 蒸馏流水线", () => {
       const store = makeStore();
       const broken = {
         ...runZh,
+        // type-escape: 契约外交付（运行期真会收到非数组），只有撒谎成数组才触达「退空表 + 留诊断」的降级分支
         events: "not-an-array" as unknown as readonly SessionEvent[],
       };
       const second = await runDigest(
@@ -992,7 +1050,7 @@ describe("digest 蒸馏流水线", () => {
         /unknown/u,
       );
       // kindLabel 的另外两档兜底也要真跑到：`reason` 整体不是对象、以及 `kind` 是空串。
-      // 这两档是 kindLabel 的分支，不钉住就等于给守卫新开了测不到的路径（本包四项阈值 100%）。
+      // 这两档是 kindLabel 的分支，不钉住就等于给守卫新开了测不到的路径（本包 coverage 门要求四项 100%）。
       // 四份漂移载荷各自独立（每轮一份假 llm，store 只被 lessonsBackground 读），并发跑不影响断言。
       await Promise.all(
         (["stop", 42, { kind: "" }, { kind: 7 }] as never[]).map(async (drift) => {

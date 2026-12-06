@@ -272,8 +272,9 @@ function missingNamespaceMethods(value: unknown): string {
   if (!isRecord(value)) {
     return "（不是对象）";
   }
-  const missing = RULES_NAMESPACE_METHODS.filter((name) => typeof value[name] !== "function");
-  return missing.length === 0 ? "（齐全）" : missing.join(", ");
+  // 调用点只在 isRulesNamespace 已判假之后：这里至少缺一枚，不需要再写一条
+  // 「齐全」的分支——那条分支永远不会命中，只会把覆盖率的分母撑大。
+  return RULES_NAMESPACE_METHODS.filter((name) => typeof value[name] !== "function").join(", ");
 }
 
 /**

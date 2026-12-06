@@ -163,6 +163,7 @@ const ALWAYS_SHIPPED = ["package.json", "README.md", "README.zh-CN.md", "LICENSE
  * @returns manifest 本体与 `files` 展开后的集合（含发布器无条件附带的件）
  */
 async function readSurface(): Promise<{ manifest: Manifest; shipped: Set<string> }> {
+  // type-escape: JSON.parse 回 any，按发布器读的那份形状收窄，否则类型感知 lint 逐处报 no-unsafe-member-access
   const manifest = JSON.parse(
     await readFile(path.join(pkgDir, "package.json"), "utf8"),
   ) as unknown as Manifest;

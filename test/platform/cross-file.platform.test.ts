@@ -1,8 +1,10 @@
-// 跨平台判据：CRLF 存量文件（Windows 侧手工编辑过的 events.jsonl）的容错、锁文件与
-// 账本文件的权限位、以及「并发量裁剪」的语义边界。skipIf 明确写出在哪一平台不成立。
+// 跨平台判据：CRLF 存量文件（Windows 侧手工编辑过的 events.jsonl）的容错与「并发量裁剪」的
+// 语义边界。这两块的判据在任何平台都成立，所以它们留在这一份里；权限位那条只在 POSIX 的
+// mode 语义下成立，已整条迁进 test/platform/posix/ledger-mode.test.ts，由 vitest.config.ts
+// 在 win32 上整批移出收集面 —— 用例体内不再出现 skipIf。
 import { describe, it } from "vitest";
 import { strict as assert } from "node:assert";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -29,26 +31,6 @@ describe("windows 侧手工编辑过的 events.jsonl（CRLF 行尾）", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
-});
-
-describe("账本文件与锁文件的权限位（POSIX 专属；Windows 无 mode 语义）", () => {
-  it.skipIf(process.platform === "win32")(
-    "账本 0o600、锁文件 0o600（防同机他人读会话内容）",
-    () => {
-      const dir = mkdtempSync(path.join(os.tmpdir(), "lesson-mode-"));
-      try {
-        const file = path.join(dir, LEDGER_NAME);
-        appendUnderFuse(file, '{"worker":"A","index":0}\n', 1_000_000);
-        // 0o600 与 umask 相与：常规 umask 022 下仍是 0o600。
-        const ledgerMode = statSync(file).mode.toString(8).slice(-3);
-        assert.equal(ledgerMode, "600", `账本权限位：${ledgerMode}`);
-        // 锁在追加过程中生灭：不在场即释放完成，不需要断言它的权限位。
-        assert.equal(statSync(file).isFile(), true);
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
-    },
-  );
 });
 
 describe("裁剪线的「保最新一段」语义", () => {

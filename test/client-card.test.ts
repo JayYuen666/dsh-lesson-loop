@@ -22,6 +22,7 @@ import { createElement } from "react";
 import {
   apply,
   buildCapacitySection,
+  cardStore,
   buildEvidenceSection,
   buildLoopSection,
   buildPromotionSection,
@@ -648,6 +649,7 @@ describe("apply 接线：两语字典注册与 translator 下发", () => {
           // 是同义反复，NS 改成什么都会跟着绿，正是本缺陷当初漏网的形状。
           assert.equal(desc.key, profileBundleName(), "卡片按 bundle 包名 keyed");
           assert.notEqual(desc.key, NS, "key 写成裸条目 id = 插件页永不出卡");
+          // type-escape: 夹具注入的 payload 比官方 CardPayload 宽（hooks 是桩替身），不收窄就得把整条插件类型放宽以迁就测试
           payload = desc.inject() as unknown as CardPayload;
           view = component;
           return (): void => {
@@ -716,6 +718,7 @@ describe("apply 接线：两语字典注册与 translator 下发", () => {
     assert.deepEqual(boundNs, [NS], "bind 取本包命名空间的 translator");
     assert.deepEqual(slotNames, ["plugins.bundle.config"]);
     assert.equal(typeof view, "function", "卡片组件注册进槽位");
+    // type-escape: 槽位登记交下来的 payload 是 unknown（宿主运行期才定形），回读断言前按本包契约收窄
     const injected = payload as unknown as CardPayload;
     assert.equal(injected.t, tZh, "translator 经 slots.register 的 payload 下发");
     assert.equal(typeof injected.hooks.card.getSnapshot, "function", "卡片 store 随 payload 下发");
@@ -797,5 +800,136 @@ describe("卡片字典双语完整性", () => {
         assert.ok(enSet.has(name), `${key} 缺占位符 ${name}`);
       }
     }
+  });
+});
+
+describe("cardStore：per-scope 快照缓存与订阅直通", () => {
+  it("同一快照引用复用同一个 CardSnapshot；新快照才重投影，value 缺省落空对象", () => {
+    let current: ConfigFormSnapshot<Record<string, unknown>> = {
+      status: "ready",
+      writable: true,
+      value: { enabled: true },
+      base: {},
+      user: { enabled: true },
+      revision: 3,
+    };
+    const listeners: (() => void)[] = [];
+    const scope = {
+      getSnapshot: (): ConfigFormSnapshot<Record<string, unknown>> => current,
+      subscribe: (listener: () => void): (() => void) => {
+        listeners.push(listener);
+        return (): void => {
+          listeners.splice(listeners.indexOf(listener), 1);
+        };
+      },
+    };
+    const store = cardStore(scope as never);
+    const first = store.getSnapshot();
+    assert.deepEqual(first, {
+      status: "ready",
+      writable: true,
+      value: { enabled: true },
+      revision: 3,
+    });
+    assert.equal(store.getSnapshot(), first, "同一引用不许每次造新对象");
+
+    current = {
+      ...current,
+      value: undefined,
+    };
+    const second = store.getSnapshot();
+    assert.notEqual(second, first, "新快照必须重投影");
+    assert.deepEqual(second.value, {}, "官方首快照前 value:undefined 落空对象");
+    assert.equal(second.revision, 3);
+
+    let notified = false;
+    const listener = (): void => {
+      notified = true;
+    };
+    const unsubscribe = store.subscribe(listener);
+    assert.deepEqual(listeners, [listener]);
+    listener();
+    assert.equal(notified, true, "subscribe 交回的 listener 由宿主回调");
+    unsubscribe();
+    assert.deepEqual(listeners, []);
+  });
+});
+
+describe("apply：同 ctx 幂等与 disposer 后可重入", () => {
+  it("第二次 apply 直接返回；guard disposer 回收后可重新注册", async () => {
+    const disposers: (() => void)[] = [];
+    let formGets = 0;
+    let payload: {
+      mutate: (ops: unknown[], revision: number) => Promise<boolean>;
+      rulesRemote?: unknown;
+    } = {
+      mutate: async () => true,
+    };
+    const mutations: unknown[] = [];
+    const remote = { $mount: async (): Promise<() => void> => (): undefined => undefined };
+    const scope = {
+      getSnapshot: () => ({
+        status: "ready",
+        writable: true,
+        value: {},
+        base: {},
+        user: {},
+        revision: 1,
+      }),
+      subscribe: () => (): undefined => undefined,
+      mutate: async (ops: unknown, revision: unknown): Promise<boolean> => {
+        mutations.push([ops, revision]);
+        return true;
+      },
+    };
+    const ctx = {
+      effect: (factory: () => (() => void) | undefined): void => {
+        const teardown = factory();
+        if (typeof teardown === "function") {
+          disposers.push(teardown);
+        }
+      },
+      slots: {
+        inject: (_key: string, install: () => (() => void) | undefined): (() => void) => {
+          install();
+          return (): undefined => undefined;
+        },
+        register: (options: {
+          inject: () => {
+            mutate: (ops: unknown[], revision: number) => Promise<boolean>;
+            rulesRemote?: unknown;
+          };
+        }): (() => void) => {
+          payload = options.inject();
+          return (): undefined => undefined;
+        },
+      },
+      configForms: {
+        get: (): typeof scope => {
+          formGets += 1;
+          return scope;
+        },
+        whileServed: (_namespaces: readonly string[], register: () => void): (() => void) => {
+          register();
+          return (): undefined => undefined;
+        },
+      },
+      locale: {
+        register: (): (() => void) => (): undefined => undefined,
+        bind: (): Translate => tZh,
+      },
+      get: (name: string): unknown => (name === "remote" ? remote : undefined),
+    } as never;
+    apply(ctx);
+    apply(ctx);
+    assert.equal(formGets, 1, "同 ctx 的第二次 apply 不重复取表单");
+    assert.ok("rulesRemote" in payload, "有远程通道时 payload 必须带 rulesRemote");
+    assert.equal(typeof payload.mutate, "function");
+    await payload.mutate([], 1);
+    assert.deepEqual(mutations, [[[], 1]], "mutate 直通共享表单");
+    // 第一枚 effect 是 APPLIED guard；跑掉它即模拟 fiber 回收。
+    disposers[0]?.();
+    apply(ctx);
+    assert.equal(formGets, 2, "回收后同一 ctx 可再次 apply");
   });
 });

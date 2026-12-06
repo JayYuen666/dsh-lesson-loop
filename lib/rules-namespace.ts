@@ -38,13 +38,8 @@ import {
 import type { RuleCard, RulesRead, RulesRepository, RulesWriteOutcome } from "./lesson-store.ts";
 // 段名与 `rules` 字段名（以及"解析值 → 卡数组"那一步投影）在 lib/rules-layout.ts：本文件是
 // 端口实现，坐标是另一端，两边各改各的就会长成"卡片绑的段 ≠ 这里读的段"。
-import {
-  RULES_FIELD,
-  SETTINGS_NAMESPACE,
-  capDroppedRowEvidence,
-  capEvidence,
-  cardsOfValue,
-} from "./rules-layout.ts";
+import { RULES_FIELD, SETTINGS_NAMESPACE, cardsOfValue } from "./rules-layout.ts";
+import { capDroppedRowEvidence, capEvidence } from "./rule-evidence.ts";
 
 /**
  * 单字段声明：类型判定**不在这里**发生。

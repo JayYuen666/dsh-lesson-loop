@@ -78,12 +78,17 @@ jobs:
       # 跑的是同一批命令，产物不会因为「CI 没跑 prepare」而被误判成缺失。
       - shell: bash
         run: pnpm install --frozen-lockfile
+      # CI 走 `check:ci` 而不是 `check`：后者末尾的 `check:post` 里有一道 assembly-smoke，
+      # 判据是「装配文件哈希 == 一次真实启动的记录」。真实启动要装 721M 的宿主（本机实测
+      # `npm install --ignore-scripts` 69s），十仓 × 三平台装不起，所以装配取证不进 CI，
+      # 由人工 `node scripts/gates.mjs record --live` 在本机现取现写。CI 因此只跑到 test 为止；
+      # 少跑的只有 assembly-smoke；coverage 由下一步单独跑 `--only coverage`，不再留给本地 `check`。
       - shell: bash
         env:
           NO_COLOR: "1"
         run: |
           set -o pipefail
-          pnpm run check 2>&1 | tee "$RUNNER_TEMP/gate.log"
+          pnpm run check:ci 2>&1 | tee "$RUNNER_TEMP/gate.log"
       # 假绿的形态是「格子 success 但什么都没跑」（pwsh + pnpm 的历史实测）。判据落在门禁
       # 本该产出的行上：没有 vitest 的测试汇总行就是没真跑，这里把红补上。不带 if：
       # 门禁真红时本步不执行，不盖住真正的失败原因。
@@ -98,16 +103,25 @@ jobs:
       # .gitignore 里，所以这里为「零」意味着构建没有回头动过被跟踪的字节。
       # 覆盖率只在一次运行的日志里滚一遍就没了，翻起来费劲。落成产物之后，
       # 「这次为什么掉了」可以直接把报告下下来看，而不必重跑一次。
-      # 只收 ubuntu 的 node 24.22.3 那一格：其余格各传一份只会得到同样的报告。
+      # 三格都产 coverage/（三格跑同一条链），所以三格都传、按平台分名：
+      # 同名会互相覆盖，而覆盖率本来就依赖平台，恰好是最不该被合成一份的那种报告。
+      # 覆盖率门（coverage）在 check:post 里与 assembly-smoke 同段；真实启动宿主不进 CI，
+      # 但覆盖率判据本身不依赖宿主。这里单独跑 `--only coverage`，三平台各用自己的报告，
+      # 不再让覆盖率只由本地 check 覆盖。
+      - name: 覆盖率门（三平台）
+        if: always() && matrix.node == '24.22.3'
+        shell: bash
+        run: node scripts/gates.mjs run --only coverage
+
       - name: 上传覆盖率报告
-        if: always() && matrix.os == 'ubuntu-latest' && matrix.node == '24.22.3'
+        if: always() && matrix.node == '24.22.3'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage
+          name: coverage-${{ matrix.os }}
           path: coverage/
           retention-days: 7
           # 这里取 warn 而不是 error：这一步在 `if: always()` 下跑，而 coverage/
-          # 由 `pnpm run check` 里的 vitest 产出——typecheck / lint / build 任一先红时
+          # 由 `pnpm run check:ci` 里的 vitest 产出——typecheck / lint / build 任一先红时
           # 目录根本不存在。此时判红会盖住真正的失败原因，还把后面的步骤一起中断。
           # 缺产物本身就是「门禁没跑完」的信号，不需要这一步再报一次。
           if-no-files-found: warn
@@ -139,7 +153,7 @@ jobs:
             echo "### ${{ matrix.os }} / node ${{ matrix.node }}"
             echo ""
             echo "- 门禁：${{ job.status }}"
-            echo '- 门禁命令：pnpm run check'
+            echo '- 门禁命令：pnpm run check:ci（本地另跑 check 才含 check:post）'
           } >> "$GITHUB_STEP_SUMMARY"
   # install-probe：门禁绿了不等于「装出去能用」。判据只能在消费侧的安装布局上，
   # 所以这里打真包、进干净目录、真 import。

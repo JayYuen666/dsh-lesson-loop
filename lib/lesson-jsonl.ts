@@ -16,7 +16,7 @@
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { isRecord, errorText, isEnoent } from "@jayyuen66/dsh-plugin-shared/tool";
-import { appendUnderFuse } from "./jsonl-fuse.ts";
+import { appendUnderFuse, trimUnderFuse } from "./jsonl-fuse.ts";
 
 /** JSONL 单行容错解析：坏行/非对象 → null（供 readJsonl 计 bad）。 */
 function parseJsonLine(line: string): Record<string, unknown> | null {
@@ -56,8 +56,18 @@ export function appendJsonl(file: string, row: object, maxBytes: number): void {
     }
     appendUnderFuse(file, `\n${JSON.stringify(row)}\n`, maxBytes);
   } catch (error) {
+    // gates-allow: 流水是派生数据，热路径不许抛穿；失败只交日志
     console.error(`[lesson-loop] lesson append failed: ${errorText(error)}`);
   }
+}
+
+/** 独立裁尾（设置项调低时由 LessonStore 触发）。
+ *
+ *  与 appendJsonl 同一条磁盘保险丝；没有这次触发时，只有下一条教训写入才会裁剪，
+ *  "把上限调小"会一直等到下一次上报才生效。错误出口在调用方
+ *  {@link LessonStore.setMaxLessonsBytes}（只日志、不抛给设置回调）。 */
+export function trimJsonl(file: string, maxBytes: number): void {
+  trimUnderFuse(file, maxBytes);
 }
 
 /** 上次读到的坏行数（按文件）：坏行数没变就不再重复 warn。

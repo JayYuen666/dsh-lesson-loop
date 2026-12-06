@@ -378,7 +378,7 @@ export interface RuleItemProps {
   /** 宿主规则读取接口；`undefined` = 当前部署没有远程通道（动作会落成可见错误）。 */
   rulesRemote: RulesReader | undefined;
   busy: boolean;
-  onDone: (ok: boolean, message?: string) => void;
+  onDone: (ok: boolean, message: string) => void;
   setBusy: (nextBusy: boolean) => void;
 }
 
@@ -622,13 +622,14 @@ function RuleItem(props: RuleItemProps): ReactNode {
       props.setBusy(false);
       props.onDone(
         result.ok === true,
-        result.ok === true ? undefined : (result.error ?? t("actionFailed")),
+        result.ok === true ? "" : (result.error ?? t("actionFailed")),
       );
     } catch (error) {
       inflight.current = false;
       props.setBusy(false);
       // 网关/传输失败与 stats 面同一种做法：本地化兜底文案给人，原文只进 console——
       // 底层错误原文（gateway/internal 一类）不该当成用户文案上屏。
+      // gates-allow: 失败已本地化提示给用户，原文只进 console；动作到此结束
       console.error("[lesson-loop] rule action failed:", error);
       props.onDone(false, t("actionFailed"));
     }
@@ -666,6 +667,7 @@ function RuleItem(props: RuleItemProps): ReactNode {
       setNextCursor(reply.nextCursor);
       setDetailLoaded(true);
     } catch (error) {
+      // gates-allow: 失败已本地化提示给用户；finally 负责清 inflight/busy
       console.error("[lesson-loop] rule detail failed:", error);
       props.onDone(false, t("evidenceFailed"));
     } finally {
@@ -808,7 +810,7 @@ interface NumberSpec {
   hint: keyof UiMessages;
   min: number;
   max: number;
-  step?: number;
+  step: number;
   unit?: keyof UiMessages;
 }
 
@@ -823,7 +825,7 @@ function configNumber(inputs: ConfigInputs, spec: NumberSpec): ReactNode {
     value: parsed.success ? parsed.data : undefined,
     min: spec.min,
     max: spec.max,
-    ...(spec.step === undefined ? {} : { step: spec.step }),
+    step: spec.step,
     ...(spec.unit === undefined ? {} : { unit: inputs.t(spec.unit) }),
     invalidHint: inputs.t("outOfRange"),
     disabled: inputs.frozen,
@@ -1061,7 +1063,7 @@ interface CardView {
   resetToken: number;
   /** 数字框把越界状态上报给卡片（见 ConfigInputs 同名两位）。 */
   reportInvalid: (field: string, invalid: boolean) => void;
-  onDone: (ok: boolean, message?: string) => void;
+  onDone: (ok: boolean, message: string) => void;
   setRuleBusy: (nextBusy: boolean) => void;
   setShowAll: (next: boolean) => void;
   onSave: () => void;
@@ -1287,6 +1289,7 @@ async function reloadStats(reader: RulesReader | undefined, sink: StatsSink): Pr
   try {
     settleStats(await fetchStats(reader), sink);
   } catch (error) {
+    // gates-allow: 统计失败降级成卡片兜底文案，原文只进 console
     console.error("[lesson-loop] stats request failed:", error);
     sink.setStatsError(sink.t("statsUnavailable"));
   }
@@ -1389,15 +1392,16 @@ function LlcCard(props: LlcCardProps): ReactNode {
     } catch (error) {
       setBusy(false);
       setSaveError(`${t("saveFailed")}${String(error instanceof Error ? error.message : error)}`);
+      // gates-allow: 保存失败已回填到卡片错误行；原文只进 console
       console.error("[lesson-loop] save failed:", error);
     }
   };
 
-  const onDone = (ok: boolean, message?: string): void => {
+  const onDone = (ok: boolean, message: string): void => {
     if (ok) {
       void reloadStats(reader, { t, setStats, setStatsError });
     } else {
-      setStatsError(message ?? t("actionFailed"));
+      setStatsError(message);
     }
   };
 
@@ -1513,13 +1517,16 @@ function cardStore(scope: EntryForm): {
   // 缓存必须 per-scope（闭包内）：模块全局会在多 scope 交错 getSnapshot 时互相
   // 冲 memo，导致 useSyncExternalStore 每次拿到新引用 → 无限重渲染。
   let cachedSnap: ConfigFormSnapshot<Record<string, unknown>> | null = null;
-  let cachedView: CardSnapshot | null = null;
   const EMPTY_SNAPSHOT: CardSnapshot = {
     status: "loading",
     writable: false,
     value: {},
     revision: undefined,
   };
+  // 初值就是空快照：`scope.getSnapshot()` 在官方契约里永不返回 null，不存在
+  // “没有 cachedView” 的第二态；把兜底放在初值上，getSnapshot 里不需要一个
+  // 永远不会命中的 `?? EMPTY_SNAPSHOT` 分支。
+  let cachedView: CardSnapshot = EMPTY_SNAPSHOT;
   return {
     getSnapshot() {
       const snap = scope.getSnapshot();
@@ -1533,7 +1540,7 @@ function cardStore(scope: EntryForm): {
           revision: snap.revision,
         };
       }
-      return cachedView ?? EMPTY_SNAPSHOT;
+      return cachedView;
     },
     subscribe(listener) {
       return scope.subscribe(listener);

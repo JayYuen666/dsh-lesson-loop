@@ -11,8 +11,8 @@
   <a href="https://www.npmjs.com/package/@jayyuen66/dsh-lesson-loop"><img src="https://img.shields.io/npm/d18m/@jayyuen66/dsh-lesson-loop?style=flat-square" alt="npm downloads (total)" /></a>
   <a href="https://github.com/JayYuen666/dsh-lesson-loop/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/JayYuen666/dsh-lesson-loop/ci.yml?branch=main&style=flat-square&label=ci" alt="ci" /></a>
   <img src="https://img.shields.io/badge/license-MIT-4c1?style=flat-square" alt="MIT" />
-  <img src="https://img.shields.io/badge/node-%5E24.22.3%7C%7C%3E%3D26.13.1-4c1?style=flat-square&logo=nodedotjs&logoColor=white" alt="node" />
-  <img src="https://img.shields.io/badge/dsh-%5E0.2.3--alpha.3-658EFF?style=flat-square" alt="dsh" />
+  <img src="https://img.shields.io/badge/node-%3E%3D24.22.3-4c1?style=flat-square&logo=nodedotjs&logoColor=white" alt="node" />
+  <img src="https://img.shields.io/badge/dsh-%5E0.2.3--alpha.4-658EFF?style=flat-square" alt="dsh" />
   <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/powered_by_dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white" alt="powered by dsh" /></a>
 </p>
 
@@ -28,26 +28,6 @@
 </p>
 
 **A self-evolution loop for [dsh](https://github.com/deepseek-ai/deepseek-harness): one lesson bus the guard plugins report to, one rule library a human curates, and armed rules injected into every new session of their project.**
-
-## <img src="https://api.iconify.design/lucide/file-text.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> Contents
-
-- [ Contents](#-contents)
-- [ What it does](#-what-it-does)
-  - [How a rule is judged](#how-a-rule-is-judged)
-- [ Install](#-install)
-  - [ Shared version floor](#-shared-version-floor)
-- [ Verify it is live](#-verify-it-is-live)
-- [ What it does not provide](#-what-it-does-not-provide)
-- [ Enabling it in dsh](#-enabling-it-in-dsh)
-- [ The lesson bus](#-the-lesson-bus)
-- [ Settings](#-settings)
-- [ Public interface](#-public-interface)
-- [ Data and privacy](#-data-and-privacy)
-- [ Known boundaries](#-known-boundaries)
-- [ FAQ](#-faq)
-- [ Development](#-development)
-- [ Feedback](#feedback)
-- [ License](#-license)
 
 ## <img src="https://api.iconify.design/lucide/shield.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> What it does
 
@@ -74,14 +54,14 @@ dsh plugin --profile web add @jayyuen66/dsh-lesson-loop
 
 Remove with `dsh plugin --profile web remove @jayyuen66/dsh-lesson-loop`. The package is on the public npm registry, so installation needs no credentials.
 
-- **Node.js `^24.22.3 || >=26.13.1`, host `dsh` on the rolling `^0.2.3-alpha.3` window.** The plugin's own floor is `engines.node` (`^24.22.3 || >=26.13.1`), which is the host's floor from `0.2.3-alpha.3` up (Node 25 sits outside it, exactly as on the host): a host below it never starts, so a lower claim here would promise an environment nobody can install into. The requirement the host reads is `engines.dsh` (`^0.2.3-alpha.3`), and it **decides alone** — with that field present, `evaluatePluginCompatibility` never looks at the `@deepseek-ai/dsh*` peers. Derived per host version from the loading gate's own predicate (`app-boot`'s `satisfies`, with `includePrerelease: true`): `0.2.0-rc.2`, `0.2.1-rc.5`, `0.2.2-alpha.3`, `0.2.2-rc.1` and `0.2.2-rc.2` through `0.2.2-rc.4` are refused, `0.2.3-alpha.3` and later `0.2.x` versions pass, `0.3.0` and later are refused. The support window rolls: this package is verified against every released host version inside the window at publish time and re-verified once the window moves, so the version number in this bullet is not a standing promise.
-- **No `@deepseek-ai/*` under `dependencies`, by contract.** Profiles install with `nodeLinker: hoisted` and `autoInstallPeers: false`, so a host package there becomes a real second copy; `@deepseek-ai/dsh-tools` once keyed its scheduler with a plain `Symbol` on the `0.2.2` host line (removed in `0.2.3`), so **every native tool call throws** in that profile while build, typecheck and coverage stay green. The host packages imported for value — `schemastery`, `@deepseek-ai/dsh-brand` and `@deepseek-ai/dsh-home-paths` by `host.js`, `@deepseek-ai/dsh-typert-protocol` by the Remote namespace, and `@deepseek-ai/dsh-output-retention` by shared's text helper (`internal/tool/text`) — are required peers and repeated under `devDependencies` at the same exact pin, so the bundler externalizes them instead of inlining the official function bodies; `test/publish-manifest.test.ts` enforces both halves, including the value imports inside the shared subpaths this package uses. Artifacts are rebuilt by `prepack`, never committed.
+- **Node.js `>=24.22.3`, host `dsh` on the rolling `^0.2.3-alpha.4` window.** The plugin floor is `engines.node`; the host reads `engines.dsh` and **decides alone**, prereleases included, and refuses `0.3.0` and later. A host outside the window needs the explicit risk grant (`allow-version … --accept-risk`). The support window rolls: this package is verified against every released host version inside the window at publish time and re-verified once the window moves, so the version number in this bullet is not a standing promise.
+- **No `@deepseek-ai/*` under `dependencies`; value-imported host packages go in both `peerDependencies` and `devDependencies`.** `test/publish-manifest.test.ts` pins both halves. Artifacts are rebuilt by `prepack`, never committed.
 
 ### <img src="https://api.iconify.design/lucide/arrow-down-to-line.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> Shared version floor
 
 If your profile pins `@jayyuen66/dsh-plugin-shared` with a pnpm `overrides` entry, that pin must be at least the version this package declares. A lower pin installs a copy without the names imported at runtime, and the host then reports `N entries did not activate` together with `does not provide an export named ...` at boot — the package installs fine and never loads, and no per-repository CI run can see it.
 
-Bundle order decides it too: from alpha.3 on, when several bundles insert the same `dsh-plugin-shared` row, the first bundle in `dsh.profile.bundles` that declares the dependency decides which copy loads. Keep that copy at or above the version this package declares, and upgrade mixed old/new plugin sets together. From this release on, the client stylesheets (`meta.stylesheets`), `ProgressBar` and the save-path `useInvalidFields.clear({ guard })` require shared `0.3.3` or later; the `^0.3.1` / `^0.3.2` ranges only keep older plugins compatible, so treat `0.3.3` as the effective floor for releases and single-repository CI.
+Bundle order decides it too: from alpha.3 on, when several bundles insert the same `dsh-plugin-shared` row, the first bundle in `dsh.profile.bundles` that declares the dependency decides which copy loads. Keep that copy at or above the version this package declares, and upgrade mixed old/new plugin sets together. From this release on, the client stylesheets (`meta.stylesheets`), `ProgressBar` and the save-path `useInvalidFields.clear({ guard })` require shared `0.3.4` or later (the gate engine entry `./tool/gates` used by `scripts/gates.mjs` is not in `0.3.3`); the `^0.3.1` / `^0.3.2` ranges only keep older plugins compatible, so treat `0.3.4` as the effective floor for releases and single-repository CI.
 
 ## <img src="https://api.iconify.design/lucide/circle-check.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> Verify it is live
 
@@ -102,19 +82,9 @@ Bundle order decides it too: from alpha.3 on, when several bundles insert the sa
 
 ## <img src="https://api.iconify.design/lucide/plug.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> Enabling it in dsh
 
-- `dsh.bundle.patch` points at `cordis.patch.yml`, which carries a `- id: dsh-plugin-shared` supplier row (keep it enabled; disabling it removes the cards' shared component supply) plus the `- id: lesson-loop` entry with `name: "@jayyuen66/dsh-lesson-loop"`. What makes the host scan the client half is the **bare package name**. The card components come from the shared client row, externalized as `@jayyuen66/dsh-plugin-shared/client`; the host module table provides `react`, `zod` and that shared row.
-- **One entry, one `Config`.** The settings namespace is the entry id; switches, thresholds and the card's page size share one section and one revision. The rule library is **not** a config field: rules, the lesson stream and the session ledger live in one SQLite database at `$DSH_HOME/data/lesson-loop/lesson-loop.db`. A legacy `rules:` array still present in an old patch file is read once, imported when the database is empty, and never written back — the field is gone from the schema, so it stays as the last manual backup if the database is lost.
-- `settings` is the only plugin-level hard dependency. `timer` / `commands` / `systemPrompt` / `llm` are optional: a missing one removes that capability, the plugin still loads.
-- The card's data plane is installed unconditionally on the apply fiber, so it exists even on a host whose web layer arrives late.
-- `locale/en.json` / `locale/zh.json` supply the plugin page's `meta.title`, `meta.description` and `meta.detail`; the detail page reads `docs/DETAIL.md` in English and `docs/DETAIL.zh.md` in Chinese. The README is not the source for that page.
-- Deployment defaults go on the registration line's `config:` (card value > row `config` > schema default); an invalid config fails this entry's fiber alone.
-- An incompatible host is granted per exact version, never by widening a range:
-
-```sh
-dsh plugin --profile web allow-version @jayyuen66/dsh-lesson-loop@<version> --dsh-version <exact running host version> --accept-risk
-```
-
-`version-exemptions` lists the grants and `revoke-version` removes one; `--dsh-version` must equal the version the running host reports.
+- The bundle patch carries a `- id: dsh-plugin-shared` supplier row (keep it enabled; disabling it removes the cards' shared component supply) and the `- id: lesson-loop` entry. The settings namespace is the entry id.
+- The rule library is not a config field: rules, the lesson stream and the session ledger share one SQLite database at `$DSH_HOME/data/lesson-loop/lesson-loop.db`. A legacy `rules:` array in an old patch file is imported once when the database is empty and never written back.
+- `settings` is the only hard dependency; `timer` / `commands` / `systemPrompt` / `llm` are optional. Plugin-page copy and the detail document come from `locale/` and `docs/DETAIL*.md`.
 
 ## <img src="https://api.iconify.design/lucide/cable.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> The lesson bus
 
@@ -133,53 +103,35 @@ dsh plugin --profile web allow-version @jayyuen66/dsh-lesson-loop@<version> --ds
 
 ## <img src="https://api.iconify.design/lucide/sliders-horizontal.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> Settings
 
-Settings live on the **lesson-loop** card in the plugin detail page, and the card is their documentation: every visible field is grouped by purpose and carries a one-line hint in the host's language. Defaults, ranges, and the effect of changing each value stay there, so this README does not keep a second field list that can drift.
+Settings live on the **lesson-loop** card, which is the configuration reference: every visible field is grouped by purpose and carries a localized hint, and the card is authoritative for defaults, ranges and effects.
 
-The namespace is the entry id `lesson-loop`. All four switches default to `true`. `enabled` is the master switch: off means no reporting, injection, standing section, exit settlement, or `/lessons-digest`, and periodic decay pauses. `reportEnabled` is only the lesson-entry gate for `report()` and `/lessons-digest`; `pass()` accounting and exit settlement follow `enabled`. `injectEnabled` controls project-scoped rule injection into root sessions, refreshed without duplicates after a worktree switch or compaction; `sectionEnabled` controls the project-agnostic standing system-prompt section.
+The namespace is the entry id `lesson-loop`. `enabled` is the master switch (off: no reporting, no injection, no exit settlement, `/lessons-digest` refuses); `reportEnabled` gates only `report()` and `/lessons-digest`, while `pass()` accounting follows `enabled`; `injectEnabled` controls per-project rule injection and `sectionEnabled` the standing systemPrompt frame. Card values are re-read on the next event or turn, with no restart. Reaching `promoteThreshold` only marks a candidate for review; only a human `arm` writes `armed`.
 
-Every value written through the card is read again at the next event or turn, so changes do not require a host restart. Reaching `promoteThreshold` only marks a candidate ready for review; only a human `arm` action writes `armed`. The rule list is not a settings grid: actions apply to one card at a time, and permanent deletion is limited to archived or rejected cards with a second confirmation.
+Three deployment values have no card control; set them in the `lesson-loop` row's `config:` block and restart:
 
-The three deployment values below are not volatile, so they have no card controls. Set them in the `lesson-loop` registration row's `config:` block and restart the host.
-
-| Value              | Default    | Range  | Effect                                                                                                                            |
-| ------------------ | ---------- | ------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `digestTimeoutMs`  | `120000`   | ≥ 1000 | Wall-clock limit for one `/lessons-digest` model request, in milliseconds.                                                        |
-| `decayIntervalMs`  | `86400000` | ≥ 1000 | Periodic decay interval in milliseconds; the next pass is scheduled after the previous one finishes.                              |
-| `maxInjectedRules` | `50`       | 0–1000 | Maximum armed rules injected per session. When capped, the newest rules are kept; `0` means no cap. Rule text is never truncated. |
-
-## <img src="https://api.iconify.design/lucide/network.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> Public interface
-
-Five methods on one official Typert Remote namespace, `lessonLoopRules`.
-
-| Method                | Input                        | Reply                                                                                                                                         |
-| --------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stats()`             | —                            | `{ ok: true, …counters, …config summary, rules }`; the rule projection carries the derived `undeterminable` flag and **no** `evidence` bodies |
-| `rules(request)`      | `{ project? }`               | `{ ok: true, rules }`; a non-string `project` reads as absent, i.e. the whole library                                                         |
-| `lessons(request)`    | `{ project?, limit? }`       | `{ ok: true, count, lessons }`; an absent, non-finite or ≤ 0 `limit` means the default 50, and an explicit value is capped at 500             |
-| `ruleDetail(request)` | `{ id, cursor? }`            | `{ ok: true, id, evidence, nextCursor }`, or `{ ok: false, error, status }`; page size comes from `evidencePageSize` (5–100, default 20)      |
-| `ruleAction(request)` | `{ id, action, statement? }` | `{ ok: true, id, action }`, or `{ ok: false, error, status }`                                                                                 |
-
-- `action` must be one of the seven whitelisted values (`arm` / `reject` / `demote` / `archive` / `edit` / `revive` / `delete`); `statement` is read by `arm` and `edit` only, trimmed, and a blank string counts as "not given". `delete` is allowed only on an archived or rejected card, and it is a hard delete — the UI asks twice first. A statement longer than `maxStatementChars` returns `{ ok: false, status: 400 }` and the library stays untouched.
-- A refusal's `status` is a **retained semantic code, not an HTTP status**: 400 for a missing field or an off-whitelist action, 404 for an unknown card, 500 for a change the library refused to persist (carrying `rules-not-persisted`).
-- The read methods return `{ ok: false, error, status: 500 }` when the host read path fails; `error` is localized and the original exception stays in the host log. A 500 here means the read failed, not that the request was malformed.
-- Reads are pulled, not pushed: on panel open, after a save, and after each manual action. There is no polling loop and no client-side wall clock.
+| Key | Default | Range | Purpose |
+| --- | --- | --- | --- |
+| `digestTimeoutMs` | `120000` | ≥ 1000 | Wall-clock limit for one `/lessons-digest` model request (ms). |
+| `decayIntervalMs` | `86400000` | ≥ 1000 | Decay interval (ms); the next round is scheduled only after the previous one ends. |
+| `maxInjectedRules` | `50` | 0–1000 | Maximum armed rules injected per session; `0` means no cap. Rule bodies are never truncated. |
 
 ## <img src="https://api.iconify.design/lucide/lock.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> Data and privacy
 
-| Aspect               | Content                                                                                                                                                                                                                                                                                                             |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Written to disk      | `$DSH_HOME/data/lesson-loop/lesson-loop.db` (SQLite, WAL) holding rules, lessons and the session ledger, plus its `-wal` / `-shm` siblings. The legacy `cache/lesson-loop/events.jsonl` is imported once and renamed to `events.jsonl.bak`; a legacy `rules:` array is imported without being written back          |
-| Network              | No call of its own. `/lessons-digest` sends this session's negative feedback and the project's recent lessons to the current default model through the host `llm` service, so that content leaves the machine when that model is remote                                                                             |
-| Retention            | Lesson records keep their `detail` in the database; the `lessons()` read face caps it at 400 characters. `maxLessonsBytes` bounds the SQLite lesson stream in UTF-8 bytes, not the rule library or the context                                                                                                      |
-| Evidence convergence | Rule-card `evidence` is the one exception: an over-long detail is truncated with an ellipsis and only the most recent rows per card are kept when the card is persisted; the read projection caps detail again (400 characters) and applies a page character budget. `signature` and the counters are never trimmed |
-| Concurrency          | SQLite `BEGIN IMMEDIATE` transactions plus the `meta.revision` compare-and-swap; WAL with `synchronous=NORMAL` and a 5 s busy timeout                                                                                                                                                                               |
-| Language             | Host-side wording follows the official locale preference; stored rule statements are user data and are never rewritten                                                                                                                                                                                              |
+| Aspect               | Content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Written to disk      | `$DSH_HOME/data/lesson-loop/lesson-loop.db` (SQLite, WAL) holding rules, lessons and the session ledger, plus its `-wal` / `-shm` siblings. The legacy `cache/lesson-loop/events.jsonl` is imported once and renamed to `events.jsonl.bak`; a legacy `rules:` array is imported without being written back                                                                                                                                                                                              |
+| Network              | No call of its own. `/lessons-digest` sends this session's negative feedback and the project's recent lessons to the current default model through the host `llm` service, so that content leaves the machine when that model is remote                                                                                                                                                                                                                                                                 |
+| Retention            | Lesson records keep their `detail` in the database; the `lessons()` read face caps it at 400 characters. `maxLessonsBytes` bounds the SQLite lesson stream in UTF-8 bytes, not the rule library or the context; lowering it trims existing rows immediately (at construction and on every settings change). The session ledger keeps the newest 10,000 settled rows with empty queues; pending rows are never pruned                                                                                    |
+| Evidence convergence | Rule-card `evidence` is the one exception: an over-long detail is truncated with an ellipsis and only the most recent rows per card are kept when the card is persisted (settings CAS and the SQLite write path); the read projection caps detail again (400 characters) and applies a page character budget. Distillation idempotency keys are kept separately for the most recent 32 batches per card, so the 5-row evidence window cannot evict them. `signature` and the counters are never trimmed |
+| Concurrency          | SQLite `BEGIN IMMEDIATE` transactions plus the `meta.revision` compare-and-swap; WAL with `synchronous=NORMAL` and a 5 s busy timeout                                                                                                                                                                                                                                                                                                                                                                   |
+| Language             | Host-side wording follows the official locale preference; stored rule statements are user data and are never rewritten                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ## <img src="https://api.iconify.design/lucide/triangle-alert.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> Known boundaries
 
 - **Nothing is promoted automatically** — a rule that armed itself would turn one noisy report into a permanent instruction.
-- **Undeterminable rules do not converge**: with no clean hit there is no denominator, so only a human retires them, and the injection cap keeps that population out of the context.
+- **Undeterminable rules do not converge**: with no clean hit there is no denominator, so only a human retires them. The injection cap keeps only the newest armed rules; undeterminable cards can still occupy those slots until a human retires them.
 - **Subagent sessions are skipped** — a second injection would count as exposure for a rule they never saw.
+- **Candidate cards do not expire automatically** — archive / reject are human actions; the per-card evidence cap bounds each card, not the number of distinct candidate cards.
 - **The card is pull-based**, so a value cached across a reconnect would be stale by design.
 - **Evidence bodies stay out of the card**: the `lessons()` read face may carry a lesson's `detail`, capped at 400 characters, and the card renders only the signature and the counters.
 - **No machine translation**: rule statements and evidence are user data.
@@ -201,12 +153,13 @@ Five methods on one official Typert Remote namespace, `lessonLoopRules`.
 
 ```sh
 pnpm install
-pnpm run check   # typecheck → lint → client build → host build → types → tests → format
+pnpm run check   # check:pre (gates, source only) → client build → host build → tests → check:post (coverage, assembly)
+pnpm run check:ci  # same chain without the trailing check:post — what CI runs; assembly evidence needs a real host (721M) and is recorded locally
 ```
 
 - `test/` splits by the class of defect a stub cannot see: unit tests drive the store and the pure helpers; `test/integration/` drives a real cordis and loader, so service hand-out, sibling `inject` resolution, activation order and bulkhead isolation are measured rather than mocked.
 - Two artifact gates: `test/build-host.test.ts` holds the cross-package imports external as bare specifiers, `test/dist-size.test.ts` a size budget, so an inlined dependency cannot pass unnoticed. `test/publish-manifest.test.ts` guards the published shape — entry targets covered by `files`, no source file as an entry point, host packages absent from `dependencies`, `dsh-*` pins exact and uniform, no dates in comments or documents.
-- Coverage thresholds are 100% across four metrics, so a new branch needs a case that reaches it.
+- The `coverage` gate holds all four metrics at 100%, so a new branch needs a case that reaches it.
 
 ## Feedback
 

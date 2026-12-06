@@ -17,7 +17,7 @@
 // WAL + `busy_timeout` 给了多进程同开的基本面（同一台机器上多个 profile 同时跑），
 // 事务让"改规则 + 记计数"这类复合改动不会只落一半。下面那行 `import ... from "node:sqlite"`
 // 是**静态导入**：缺这个内置模块的 Node 会在模块加载期就炸，而不是退化成"没有库"。这是刻意
-// 留的——本包 `engines.node` 钉 `^24.22.3 || >=26.13.1`（照抄宿主自己的地板），两条线都内建
+// 留的——本包 `engines.node` 统一钉 `>=24.22.3`，这一档内建
 // `node:sqlite`，"缺模块"不在支持面内；反过来改成运行期取模块（`process.getBuiltinModule`）
 // 会让 `host.js` 失去静态可分析的依赖形状（构建器的 externalize 判据与 `verify:published`
 // 的解析面都按 `import ... from` 看），拿一条稳定契约换一个被 engines 排除的运行时，不划算。
@@ -30,9 +30,8 @@
 //     搬家的成本远大于收益；
 //   - project / status / updated_at 单独成列只为建索引与投影，是**冗余副本**，写路径由
 //     save 一处保证同步（没有外部写入口）。
-// 代价明说：单卡更新要重写整行 JSON，证据无界增长时写放大随卡体量线性上升。规则卡是
-// 人工判断后的少量对象（本机真实库 4 张），这个量级下可接受；证据若要单独分页落库，
-// 那是下一次演进（卡片读取已经按 cursor 分页，接口不需要再变）。
+// 代价明说：单卡更新要重写整行 JSON。证据在写前由 lib/rule-evidence.ts 收敛（每卡最近
+// 5 条、单条 400 字），所以写放大有上界；读数按 cursor 分页，接口不需要再变。
 //
 // 一致性：`meta.revision` 是规则库的单调版本号，替代旧 settings revision 承担 CAS。
 // 每个进程一条连接（`DatabaseSync` 不是并发安全的），写事务一律 `BEGIN IMMEDIATE`，
@@ -42,6 +41,8 @@ import { chmodSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { errorText, fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/tool";
+import { LESSON_SCHEMA_VERSION, assertLessonSchema } from "./lesson-schema.ts";
+import { capEvidence } from "./rule-evidence.ts";
 import { normalizeLessonRow, normalizeRuleCardRow } from "./lesson-store.ts";
 import type {
   LessonRecord,
@@ -60,10 +61,9 @@ const LOG_PREFIX = "[lesson-loop]";
  *  写事务都是毫秒级，5s 足够跨过一次争用；等不到就按失败回执处理，不无限挂住事件循环。 */
 const BUSY_TIMEOUT_MS = 5000;
 
-/** 当前库结构版本。v2 给 `session_ledger` 加了 `exposure_at` 列，并把两个 ID 数组的语义
- *  从"本会话累计违过/过哪些"改成"还没计进规则库的队列"（见 {@link LessonDb.noteLedger}）。
- *  旧库由 {@link LessonDb.migrateSchema} 就地升上来。 */
-const SCHEMA_VERSION = 2;
+/** 当前库结构版本的说明见 `lesson-schema.ts`：v2 给 `session_ledger` 加了 `exposure_at`
+ *  列，并把两个 ID 数组的语义从"本会话累计违过/过哪些"改成"还没计进规则库的队列"
+ *  （见 {@link LessonDb.noteLedger}）。旧库由显式迁移入口升上来，运行期只校验。 */
 
 /** 台账两个 ID 队列的空值（JSON 文本）。 */
 const EMPTY_IDS = "[]";
@@ -72,6 +72,23 @@ const EMPTY_IDS = "[]";
  *  才拿写锁，两个进程同时开事务会双双通过 `revision` 比对再一起撞 SQLITE_BUSY。 */
 const BEGIN_SQL = "BEGIN IMMEDIATE";
 
+/** 记一笔计数用的 UPSERT（库已由迁移保证有 `exposure_at` 列）。 */
+const NOTE_LEDGER_SQL =
+  "INSERT INTO session_ledger(session_id, project, violated, passed, settled_at, exposure_at, updated_at) " +
+  "VALUES(?, ?, ?, ?, NULL, NULL, ?) ON CONFLICT(session_id, project) DO UPDATE SET " +
+  "violated = excluded.violated, passed = excluded.passed, updated_at = excluded.updated_at";
+
+/** 结清台账用的 UPSERT（列形状固定为迁移后的最新版）。 */
+const SETTLE_LEDGER_SQL =
+  "INSERT INTO session_ledger(session_id, project, violated, passed, settled_at, exposure_at, updated_at) " +
+  "VALUES(?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id, project) DO UPDATE SET " +
+  "violated = excluded.violated, passed = excluded.passed, settled_at = excluded.settled_at, " +
+  "exposure_at = excluded.exposure_at, updated_at = excluded.updated_at";
+
+/** 台账读出的公共列段：三个读语句（pendingLedger / ledgerRow / pendingLedgerAll）共用同一份列序。 */
+const LEDGER_SELECT =
+  "SELECT session_id, project, violated, passed, settled_at, exposure_at FROM session_ledger ";
+
 /** 预编译语句的类型别名：裁剪批处理只依赖 `all` / `run` 两个方法。 */
 type SqlStatement = ReturnType<DatabaseSync["prepare"]>;
 
@@ -79,74 +96,6 @@ type SqlStatement = ReturnType<DatabaseSync["prepare"]>;
 function payloadOf(record: LessonRecord): string {
   return JSON.stringify(record);
 }
-
-/** 建表语句。`IF NOT EXISTS` 让每次开机都能幂等执行；版本号另存 `meta.schema_version`。
- *  列定义**永远写最新形状**：新库一次建到位，旧库靠 {@link LessonDb.migrateSchema} 的
- *  `ALTER TABLE` 追平（`CREATE TABLE IF NOT EXISTS` 不会给已存在的表加列）。
- *
- *  两条索引（`rules(project, status)`、`lessons(project, ts)`）**当前没有读路径命中**：
- *  `loadRules` / `readLessonRecords` / `trimLessons` 全是 `ORDER BY id`，project 过滤在
- *  JS 里做（`readLessons` 走 `cachedLessons().filter(...)`）。保留它们是因为
- *  `rules.project/status` 与 `lessons.project/ts` 是给"下一次把过滤下推到 SQL"预留的
- *  冗余副本（写路径由 `saveRulesNow` / `insertLesson` 一处同步，成本是每卡每教训一次），
- *  收掉它们就必须同时改这两列的写入形状。别照着它们写查询——现阶段它们只是成本。
- *
- *  `lesson_stats` 是**只读派生的单行计数器**：`appendLesson` 的容量保险丝若每次都跑
- *  `SUM(LENGTH(...))`，`maxLessonsBytes > 0` 时每条追加都要全表扫描。这里让插入/删除触发
- *  器在同一条 SQL 语句里维护字节数与行数，裁剪只读这一行、按主键取最旧一批。触发器是库内
- *  唯一的维护点，跨连接/跨进程的写也不会绕开它；首次打开或计数器缺失时按 `lessons` 实量
- *  重建一次，之后正常开机只读这一行，不把全表扫描搬到每次启动。 */
-const SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS meta (
-  key TEXT PRIMARY KEY,
-  value TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS rules (
-  id TEXT PRIMARY KEY,
-  project TEXT NOT NULL,
-  status TEXT NOT NULL,
-  updated_at INTEGER NOT NULL,
-  payload TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS rules_project_status ON rules(project, status);
-CREATE TABLE IF NOT EXISTS lessons (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  ts INTEGER NOT NULL,
-  project TEXT NOT NULL,
-  session_id TEXT,
-  payload TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS lessons_project_ts ON lessons(project, ts);
-CREATE TABLE IF NOT EXISTS lesson_stats (
-  id INTEGER PRIMARY KEY CHECK (id = 1),
-  total_bytes INTEGER NOT NULL,
-  row_count INTEGER NOT NULL
-);
-CREATE TRIGGER IF NOT EXISTS lesson_stats_insert AFTER INSERT ON lessons
-BEGIN
-  UPDATE lesson_stats
-    SET total_bytes = total_bytes + LENGTH(CAST(NEW.payload AS BLOB)),
-        row_count = row_count + 1
-    WHERE id = 1;
-END;
-CREATE TRIGGER IF NOT EXISTS lesson_stats_delete AFTER DELETE ON lessons
-BEGIN
-  UPDATE lesson_stats
-    SET total_bytes = total_bytes - LENGTH(CAST(OLD.payload AS BLOB)),
-        row_count = row_count - 1
-    WHERE id = 1;
-END;
-CREATE TABLE IF NOT EXISTS session_ledger (
-  session_id TEXT NOT NULL,
-  project TEXT NOT NULL,
-  violated TEXT NOT NULL,
-  passed TEXT NOT NULL,
-  settled_at INTEGER,
-  exposure_at INTEGER,
-  updated_at INTEGER NOT NULL,
-  PRIMARY KEY (session_id, project)
-);
-`;
 
 /** 台账的一行。
  *
@@ -171,7 +120,16 @@ export interface LedgerRow {
 export interface LessonDbOptions {
   readonly path: string;
   readonly now?: () => number;
+  /** 已结算且队列为空的 session_ledger 行保留上限（0 = 不设上限）。缺省 10000。
+   *  只裁「settled_at 非空且 violated/passed 都为空」的行：未结算或仍有待计队列的行
+   *  永远保留，否则 resume 的 pass/violation 会丢。 */
+  readonly maxSettledLedgerRows?: number;
 }
+
+/** 已结算空队列台账的默认保留上限：10k 个会话×项目对。全量扫描只发生在开机与结算时，
+ *  这个量级下 COUNT/一批 DELETE 的成本可忽略；旧行被裁后，极旧会话再次 resume 可能重复
+ *  计入 exposure，故保留窗口按行数而不是天数（行为可预测，不随机器时钟变化）。 */
+export const DEFAULT_MAX_SETTLED_LEDGER_ROWS = 10_000;
 
 /** 不可用读回执：与 rules-namespace 同一哨兵（-1 过不了 revision 形状判定，
  *  误用当场显形；0 是合法版本号，不能拿来当"不可用"）。 */
@@ -181,9 +139,26 @@ const UNUSABLE_READ: RulesRead = Object.freeze({
   usable: false,
 });
 
+/** 缓存交出去之前必须深拷贝：LessonStore.commit 会**就地**改卡（计数、证据、状态），
+ *  把缓存里的对象直接交出去等于让一次读改写污染下一次读。不可用读没有卡，返回冻结哨兵。 */
+function cloneRulesRead(read: RulesRead): RulesRead {
+  if (!read.usable) {
+    return UNUSABLE_READ;
+  }
+  return { revision: read.revision, cards: structuredClone(read.cards), usable: true };
+}
+
 /** 非负整数判据（revision 的唯一形状）。 */
 function isUsableRevision(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+/** 台账保留上限归一：缺省/非有限/负数退回默认；小数截成整数；0 表示不设上限。 */
+function normalizeLedgerLimit(value: number | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    return DEFAULT_MAX_SETTLED_LEDGER_ROWS;
+  }
+  return Math.trunc(value);
 }
 
 /** JSON 列 → 字符串数组（坏值折成空数组：台账是"可选补算"的输入，坏一行不该让
@@ -228,27 +203,29 @@ export class LedgerConsumedElsewhereError extends Error {
 export class LessonDb {
   private readonly db: DatabaseSync;
   private readonly now: () => number;
+  private readonly maxSettledLedgerRows: number;
   /** 本连接自己写过的次数：`PRAGMA data_version` 只反映**别的连接**的写，自己写不推进它。 */
   private localWrites = 0;
+  /** 规则库本连接自己的写次数。必须与 `localWrites` 分开：台账/流水写入同样推进后者，
+   *  而它们不会改 `rules` 表，拿同一枚计数当失效键会让每次上报都白读一遍规则库。 */
+  private rulesLocalWrites = 0;
   /** 教训读缓存（见 {@link LessonDb.cachedLessons}）。 */
   private lessonCache: { key: string; rows: LessonRecord[] } | null = null;
+  /** 规则读缓存（见 {@link LessonDb.loadRules}）。 */
+  private rulesCache: { key: string; read: RulesRead } | null = null;
   /** 连接是否已关闭：关闭后的写一律按 rejected 回执，而不是抛到宿主事件循环上。 */
   private closed = false;
-  /** 台账有没有 `exposure_at` 列（开库并跑完升级后探一次，此后不再问库）。
-   *  只有"v1 库升级失败"这一态会是 false：那时库按旧形状继续可用，台账的读写要退到
-   *  不追暴露度的形态，而不是整条台账报 `no such column`（那会让清算与补算全瘫）。
-   *  默认 true：`SCHEMA_SQL` 建出来的新库一定带这一列，探测只是覆盖"旧库升不上来"那一态。 */
-  private exposureColumnKnown = true;
 
   /** 交给 LessonStore 的规则库端口（方法绑在实例上，store 只看到 load/save 两位）。 */
   public readonly rules: RulesRepository;
 
-  /** 交给 LessonStore 的教训流水端口（append/recent/count 三位，与文件介质同形）。 */
+  /** 交给 LessonStore 的教训流水端口（append/recent/count/trim 四位，与文件介质同形）。 */
   public readonly lessons: LessonsLog;
 
-  private constructor(db: DatabaseSync, now: () => number) {
+  private constructor(db: DatabaseSync, now: () => number, maxSettledLedgerRows: number) {
     this.db = db;
     this.now = now;
+    this.maxSettledLedgerRows = maxSettledLedgerRows;
     this.rules = {
       load: (): RulesRead => this.loadRules(),
       // 端口契约是 Promise；实现全程同步，故这里只是把同一个同步核的结果交给异步外壳。
@@ -261,11 +238,20 @@ export class LessonDb {
       },
       recent: (project, limit = 0): LessonRecord[] => this.readLessons(project, limit),
       count: (): number => this.lessonsCount(),
+      trim: (maxBytes): void => {
+        try {
+          this.trimLessons(maxBytes);
+        } catch (error) {
+          // 设置回调不许因磁盘错误抛穿；下一条 append 仍会再试一次。
+          console.error(`${LOG_PREFIX} lesson trim failed: ${errorText(error)}`);
+        }
+      },
     };
   }
 
   /**
-   * 打开（或创建）库并建表。
+   * 打开库并校验结构（**不建表、不升级**：DDL 只在显式迁移入口 `scripts/migrate-lessons.mjs`）。
+   * 缺表/缺列时抛错，由下面的 catch 记日志并返回 null，调用方回退到旧端口。
    * @param options 路径与可选时钟
    * @returns 端口；打不开时 null（调用方回退）
    */
@@ -282,20 +268,20 @@ export class LessonDb {
       try {
         chmodSync(options.path, 0o600);
       } catch (error) {
+        // gates-allow: chmod 是 POSIX 加固，失败不影响打开；Windows 没有权限位语义
         console.error(`${LOG_PREFIX} database permission hardening failed: ${errorText(error)}`);
       }
       // WAL：读不阻塞写、写不阻塞读，多进程同开的默认口径；synchronous=NORMAL 是 WAL 的
       // 常规档（崩溃丢最后一笔未 checkpoint 的事务，不损坏库）。
       db.exec("PRAGMA journal_mode=WAL");
       db.exec("PRAGMA synchronous=NORMAL");
-      db.exec(SCHEMA_SQL);
-      const instance = new LessonDb(db, now);
+      // 运行期只校验：任何 CREATE/ALTER/DROP 都归 `node scripts/migrate-lessons.mjs`。
+      assertLessonSchema(db, options.path);
+      const instance = new LessonDb(db, now, normalizeLedgerLimit(options.maxSettledLedgerRows));
       instance.ensureMeta();
       // 计数器缺失（新库/旧库首次带统计表）时重建一次；已有行只读一行，不每次开机全表 SUM。
       instance.lessonStats();
-      instance.migrateSchema();
-      // 升级跑完才探：v1 升上来时列是这一步才有的，早探会记住 null 并永久降级。
-      instance.exposureColumnKnown = instance.hasColumn("session_ledger", "exposure_at");
+      instance.pruneSettledLedger();
       return instance;
     } catch (error) {
       // 打开成功但建表/升级失败时，端口没交出去，底层连接仍持有文件句柄；
@@ -304,6 +290,7 @@ export class LessonDb {
         try {
           opened.close();
         } catch (closeError) {
+          // gates-allow: 打开失败后的连接回收，close 再失败只能记日志，不能盖住原始错误
           console.error(`${LOG_PREFIX} rule database close failed: ${errorText(closeError)}`);
         }
       }
@@ -329,102 +316,16 @@ export class LessonDb {
       this.closed = true;
     } catch (error) {
       // 关闭失败不该抛到宿主卸载路径上：连接已经不再使用，日志足够定位。
+      // gates-allow: 关闭失败不抛到宿主卸载路径；连接已不再使用，日志足够定位
       console.error(`${LOG_PREFIX} rule database close failed: ${errorText(error)}`);
     }
   }
 
-  /** 首次开机补齐 meta 的固定键（幂等）；schema_version 由 {@link LessonDb.migrateSchema} 追平。 */
+  /** 首次开机补齐 meta 的固定键（幂等）；schema_version 已由迁移入口写成当前版本。 */
   private ensureMeta(): void {
     const insert = this.db.prepare("INSERT OR IGNORE INTO meta(key, value) VALUES(?, ?)");
-    insert.run("schema_version", String(SCHEMA_VERSION));
+    insert.run("schema_version", String(LESSON_SCHEMA_VERSION));
     insert.run("revision", "0");
-  }
-
-  /**
-   * 把旧库的结构与台账语义就地升到 {@link SCHEMA_VERSION}。
-   *
-   * v1 → v2 的两件事：
-   *   1. 补 `exposure_at` 列（旧库建表语句不会加列，只能 ALTER）；
-   *   2. 改台账行语义。v1 的两个数组是"本会话累计违过/过哪些"，落定时只打 `settled_at`
-   *      而不清数组，于是同一行下一次被读到又会整笔再计一遍——这正是重复计数的根因。
-   *      v2 把数组定义成"待计队列"，所以**已落定的行必须清空**，否则升级后第一次补算
-   *      会把历史上每一笔重算一次。
-   */
-  private migrateSchema(): void {
-    const version = this.metaNumber("schema_version", 0);
-    if (version >= SCHEMA_VERSION) {
-      return;
-    }
-    try {
-      this.db.exec(BEGIN_SQL);
-      if (!this.hasColumn("session_ledger", "exposure_at")) {
-        this.db.exec("ALTER TABLE session_ledger ADD COLUMN exposure_at INTEGER");
-      }
-      // 已落定的行按新语义清空队列；未落定的原样保留（它们的数组就是待计队列）。
-      this.db
-        .prepare("UPDATE session_ledger SET violated = ?, passed = ? WHERE settled_at IS NOT NULL")
-        .run(EMPTY_IDS, EMPTY_IDS);
-      this.setMeta("schema_version", String(SCHEMA_VERSION));
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.rollbackQuietly();
-      // 升级失败不该让插件装不上：库仍按旧形状可用，只是台账少一层去重。
-      console.error(`${LOG_PREFIX} rule database migration failed: ${errorText(error)}`);
-    }
-  }
-
-  /** 列存在性判据（`ALTER TABLE ADD COLUMN` 没有幂等形态，只能先问 table_info）。 */
-  private hasColumn(table: string, column: string): boolean {
-    for (const row of this.db.prepare(`PRAGMA table_info(${table})`).all()) {
-      if (fieldOf(row, "name") === column) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
-   * 台账查询里 `exposure_at` 那一位该写什么：有列就取列，没有（v1 库升级失败）就写常量
-   * `NULL`——两条读语句因此共用同一份 FROM 子句，不会在降级态上抛 `no such column`。
-   * 结果在开库时探好并缓存（{@link exposureColumnKnown}）：表结构在一条连接的生命周期里
-   *  不会变，而关闭后再问 `PRAGMA` 会抛——读面在关闭态必须降级成空数组，不是抛错。
-   */
-  private exposureColumn(): string {
-    return this.exposureColumnFlag() ? "exposure_at" : "NULL AS exposure_at";
-  }
-
-  /** 台账有没有 `exposure_at` 列（开库时探过一次，这里只读缓存）。 */
-  private exposureColumnFlag(): boolean {
-    return this.exposureColumnKnown;
-  }
-
-  /** 记一笔计数用的 UPSERT：有 `exposure_at` 列就一并写 NULL，没有就少一列。 */
-  private noteLedgerSql(): string {
-    const columns = this.exposureColumnFlag()
-      ? "session_ledger(session_id, project, violated, passed, settled_at, exposure_at, updated_at) VALUES(?, ?, ?, ?, NULL, NULL, ?)"
-      : "session_ledger(session_id, project, violated, passed, settled_at, updated_at) VALUES(?, ?, ?, ?, NULL, ?)";
-    return (
-      `INSERT INTO ${columns} ON CONFLICT(session_id, project) DO UPDATE SET ` +
-      "violated = excluded.violated, passed = excluded.passed, updated_at = excluded.updated_at"
-    );
-  }
-
-  /** 结清台账用的 UPSERT：形状随 `exposure_at` 列在不在而变（见 {@link LessonDb.exposureColumnFlag}）。 */
-  private settleLedgerSql(): string {
-    if (!this.exposureColumnFlag()) {
-      return (
-        "INSERT INTO session_ledger(session_id, project, violated, passed, settled_at, updated_at) " +
-        "VALUES(?, ?, ?, ?, ?, ?) ON CONFLICT(session_id, project) DO UPDATE SET " +
-        "violated = excluded.violated, passed = excluded.passed, settled_at = excluded.settled_at, " +
-        "updated_at = excluded.updated_at"
-      );
-    }
-    return (
-      "INSERT INTO session_ledger(session_id, project, violated, passed, settled_at, exposure_at, updated_at) " +
-      "VALUES(?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id, project) DO UPDATE SET " +
-      "violated = excluded.violated, passed = excluded.passed, settled_at = excluded.settled_at, " +
-      "exposure_at = excluded.exposure_at, updated_at = excluded.updated_at"
-    );
   }
 
   /** meta 里的数字位：缺失/坏值一律回 fallback（revision 坏成 0 只会多一次冲突重放，
@@ -467,6 +368,7 @@ export class LessonDb {
     } catch (error) {
       // 连自愈都写不进去（库只读/被锁死）：仍交出 0，让写入按 conflict 重放而不是永久拒绝。
       console.error(`${LOG_PREFIX} rule revision reset failed: ${errorText(error)}`);
+      return 0;
     }
     return 0;
   }
@@ -527,6 +429,15 @@ export class LessonDb {
    * 再让下一次 save 整片覆盖，等于替坏数据背书（与 settings 端口同一条纪律）。
    */
   private loadRules(): RulesRead {
+    const key = `${String(this.dataVersion())}:${String(this.rulesLocalWrites)}`;
+    if (this.rulesCache?.key === key) {
+      return cloneRulesRead(this.rulesCache.read);
+    }
+    /** 坏行读数也缓存：否则每次 stats/rules 轮询都会把同一段坏 payload 重新解析并刷日志。 */
+    const unusable = (): RulesRead => {
+      this.rulesCache = { key, read: UNUSABLE_READ };
+      return UNUSABLE_READ;
+    };
     try {
       const rows = this.db.prepare("SELECT payload FROM rules ORDER BY id").all();
       const cards: RuleCard[] = [];
@@ -534,23 +445,27 @@ export class LessonDb {
         const payload = fieldOf(row, "payload");
         if (typeof payload !== "string") {
           console.error(`${LOG_PREFIX} rule library unreadable: non-text payload`);
-          return UNUSABLE_READ;
+          return unusable();
         }
         let parsed: unknown;
         try {
           parsed = JSON.parse(payload);
         } catch {
           console.error(`${LOG_PREFIX} rule library unreadable: malformed payload`);
-          return UNUSABLE_READ;
+          return unusable();
         }
         const card = normalizeRuleCardRow(parsed);
         if (card === null) {
           console.error(`${LOG_PREFIX} rule library unreadable: row is not a rule card`);
-          return UNUSABLE_READ;
+          return unusable();
         }
         cards.push(card);
       }
-      return { revision: this.revision(), cards, usable: true };
+      const read: RulesRead = { revision: this.revision(), cards, usable: true };
+      // 读期间若有别的进程写过，dataVersion 已经变了：下一次调用的 key 与新版本不同，
+      // 这份按旧 key 存放的 read 自然命不中；这里不必再算一次键，也不需要条件分支。
+      this.rulesCache = { key, read };
+      return cloneRulesRead(read);
     } catch (error) {
       console.error(`${LOG_PREFIX} rule read failed: ${errorText(error)}`);
       return UNUSABLE_READ;
@@ -593,8 +508,11 @@ export class LessonDb {
           existing.add(id);
         }
       }
+      // 与旧 settings-CAS 路径共用同一套上限：SQLite 是当前生产写路径，不在这里收敛
+      // 等于证据随每次 report 无界增长（README 的"最近几条"承诺只兑现了一半）。
+      // 只改写到磁盘的副本，调用方手里的卡保持原样。
       const keep = new Set<string>();
-      for (const card of cards) {
+      for (const card of capEvidence(cards)) {
         keep.add(card.id);
         const payload = JSON.stringify(card);
         this.db
@@ -617,6 +535,7 @@ export class LessonDb {
       onPersisted?.();
       this.db.exec("COMMIT");
       this.localWrites += 1;
+      this.rulesLocalWrites += 1;
       return "persisted";
     } catch (error) {
       this.rollbackQuietly();
@@ -630,7 +549,7 @@ export class LessonDb {
     try {
       this.db.exec("ROLLBACK");
     } catch {
-      // 事务可能根本没开（BEGIN 前就失败），回滚一次失败是正常情形。
+      // gates-allow: 事务可能根本没开（BEGIN 前就失败），回滚一次失败是正常情形
     }
   }
 
@@ -649,6 +568,7 @@ export class LessonDb {
         this.trimLessons(maxBytes);
       }
     } catch (error) {
+      // gates-allow: 追加失败只日志；热路径不许抛穿，下一次读缓存会自行校正
       console.error(`${LOG_PREFIX} lesson append failed: ${errorText(error)}`);
     }
   }
@@ -743,6 +663,9 @@ export class LessonDb {
    *  计数从 `lesson_stats` 单行读取（插入/删除触发器维护），不再每次 `SUM` 全表；
    *  删除按主键取最旧的一小批。整段删除放在一个写事务里，回滚不会留下半裁的流水。 */
   private trimLessons(maxBytes: number): void {
+    if (!Number.isFinite(maxBytes) || maxBytes <= 0) {
+      return;
+    }
     const stats = this.lessonStats();
     if (stats.totalBytes <= maxBytes || stats.rowCount <= 1) {
       return;
@@ -761,6 +684,9 @@ export class LessonDb {
         }
       }
       this.db.exec("COMMIT");
+      // 裁剪改了 lessons 表：lessonCache 的键只含 dataVersion 与本连接写次数，
+      // 不推进它会让紧接着的读返回裁剪前的行（实测 count 仍报旧值）。
+      this.localWrites += 1;
     } catch (error) {
       this.rollbackQuietly();
       throw error;
@@ -938,7 +864,7 @@ export class LessonDb {
         const passed = new Set(stringArrayOf(fieldOf(row, "passed")));
         (kind === "violated" ? violated : passed).add(ruleId);
         this.db
-          .prepare(this.noteLedgerSql())
+          .prepare(NOTE_LEDGER_SQL)
           .run(
             sessionId,
             project,
@@ -953,6 +879,7 @@ export class LessonDb {
         throw error;
       }
     } catch (error) {
+      // gates-allow: 台账写入失败只日志；会话收尾不能因统计面失败而抛穿
       console.error(`${LOG_PREFIX} ledger write failed: ${errorText(error)}`);
     }
   }
@@ -961,9 +888,7 @@ export class LessonDb {
    *  的收尾能补上 exposure；补算侧另有 {@link LessonDb.pendingLedgerAll} 的判据）。 */
   public pendingLedger(sessionId: string): LedgerRow[] {
     return this.pendingRows(
-      `SELECT session_id, project, violated, passed, settled_at, ${this.exposureColumn()} FROM session_ledger ` +
-        "WHERE session_id = ? AND (settled_at IS NULL OR violated <> ? OR passed <> ?) " +
-        "ORDER BY project",
+      `${LEDGER_SELECT}WHERE session_id = ? AND (settled_at IS NULL OR violated <> ? OR passed <> ?) ORDER BY project`,
       sessionId,
       EMPTY_IDS,
       EMPTY_IDS,
@@ -976,8 +901,7 @@ export class LessonDb {
    *  与其它读面一致（失败时留给下一次补算，不让清洗路径炸）。 */
   public ledgerRow(sessionId: string, project: string): LedgerRow | null {
     const rows = this.pendingRows(
-      `SELECT session_id, project, violated, passed, settled_at, ${this.exposureColumn()} FROM session_ledger ` +
-        "WHERE session_id = ? AND project = ?",
+      `${LEDGER_SELECT}WHERE session_id = ? AND project = ?`,
       sessionId,
       project,
     );
@@ -996,8 +920,7 @@ export class LessonDb {
    */
   public pendingLedgerAll(): LedgerRow[] {
     return this.pendingRows(
-      `SELECT session_id, project, violated, passed, settled_at, ${this.exposureColumn()} FROM session_ledger ` +
-        "WHERE violated <> ? OR passed <> ? ORDER BY session_id, project",
+      `${LEDGER_SELECT}WHERE violated <> ? OR passed <> ? ORDER BY session_id, project`,
       EMPTY_IDS,
       EMPTY_IDS,
     );
@@ -1052,6 +975,44 @@ export class LessonDb {
    * @param expected 本次计数依据的 id 集合（必须都还在队列里，否则判定被别处取走）
    * @param countExposure 本次是否要计暴露度（已计过则跳过）
    */
+  /**
+   * 已结算且队列为空的台账行只保留最近的 N 条。
+   *
+   * 为什么只裁这一种：`settled_at` 非空但队列仍有 id 的行是 resume 还没计进规则库的
+   * 待办，删掉等于静默丢一次 pass/violation；未结算行同理。排队被清空后，这一行只剩
+   * "这个会话×项目已经落定过"的事实，保留上限不影响计数正确性；极旧会话再次 resume
+   * 可能重复计 exposure，这是有界保留的已知代价（见 DEFAULT_MAX_SETTLED_LEDGER_ROWS）。
+   *
+   * 裁剪失败只日志：台账是"丢了可重算"的派生状态，不能在开机路径上把库打成打不开；
+   * 计数超限会在下一次结算/开机再试。
+   */
+  public pruneSettledLedger(): void {
+    if (this.maxSettledLedgerRows <= 0) {
+      return;
+    }
+    try {
+      const counted = this.db
+        .prepare(
+          "SELECT COUNT(*) AS n FROM session_ledger WHERE settled_at IS NOT NULL AND violated = ? AND passed = ?",
+        )
+        .get("[]", "[]");
+      // COUNT(*) 恒为整数；Number(...) 只是把 SQLite 的数值投影收成 TS number。
+      const total = Number(fieldOf(counted, "n"));
+      if (total <= this.maxSettledLedgerRows) {
+        return;
+      }
+      this.db
+        .prepare(
+          "DELETE FROM session_ledger WHERE rowid IN (" +
+            "SELECT rowid FROM session_ledger WHERE settled_at IS NOT NULL AND violated = ? AND passed = ? " +
+            "ORDER BY settled_at DESC, updated_at DESC, rowid DESC LIMIT -1 OFFSET ?)",
+        )
+        .run("[]", "[]", this.maxSettledLedgerRows);
+    } catch (error) {
+      console.error(`${LOG_PREFIX} ledger prune failed: ${errorText(error)}`);
+    }
+  }
+
   public settleLedgerNow(
     sessionId: string,
     project: string,
@@ -1060,7 +1021,7 @@ export class LessonDb {
   ): void {
     const row = this.db
       .prepare(
-        `SELECT violated, passed, settled_at, ${this.exposureColumn()} FROM session_ledger ` +
+        "SELECT violated, passed, settled_at, exposure_at FROM session_ledger " +
           "WHERE session_id = ? AND project = ?",
       )
       .get(sessionId, project);
@@ -1090,17 +1051,20 @@ export class LessonDb {
     const exposureAt = numberOrNull(fieldOf(row, "exposure_at"));
     const nextExposureAt = countExposure && exposureAt === null ? now : exposureAt;
     const nextSettledAt = drained ? now : settledAt;
-    const shared = [
-      sessionId,
-      project,
-      JSON.stringify([...violated]),
-      JSON.stringify([...passed]),
-      nextSettledAt,
-    ] as const;
-    // 降级态（v1 库升级失败、没有 exposure_at 列）少绑一位，其余列序不变。
-    const params = this.exposureColumnFlag() ? [...shared, nextExposureAt, now] : [...shared, now];
-    this.db.prepare(this.settleLedgerSql()).run(...params);
+    this.db
+      .prepare(SETTLE_LEDGER_SQL)
+      .run(
+        sessionId,
+        project,
+        JSON.stringify([...violated]),
+        JSON.stringify([...passed]),
+        nextSettledAt,
+        nextExposureAt,
+        now,
+      );
     this.localWrites += 1;
+    // 结算后顺手把已结算空队列收到上限内：常驻宿主不重启，只靠开机裁剪会让表一直长。
+    this.pruneSettledLedger();
   }
 }
 

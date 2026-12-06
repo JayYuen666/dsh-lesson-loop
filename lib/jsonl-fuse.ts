@@ -33,7 +33,27 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+
 import { errorText, isEnoent, shrinkJsonlTail } from "@jayyuen66/dsh-plugin-shared/tool";
+
+/** 执行一次可失败的清理/加固；返回值只表示动作本身是否成功，不吞掉调用方的控制流。 */
+function attempt(action: () => void): boolean {
+  try {
+    action();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 数据文件大小；不存在的竞态窗口按 0 字节处理。 */
+function sizeOrZero(file: string): number {
+  try {
+    return statSync(file).size;
+  } catch {
+    return 0;
+  }
+}
 
 /** 锁文件视为陈旧的**基础**阈值：正常临界区是同步调用，量级在毫秒；超时只可能是持有者
  *  死了（进程崩溃/被 SIGKILL）或临界区被大文件拖慢。没有这一层，一次崩溃会让该文件的
@@ -79,19 +99,14 @@ function createLock(lock: string, token: string): boolean {
  *  别人按陈旧接管，双持有者。硬链接对已存在的目标抛 EEXIST，恢复因此是"原子且不覆盖"的；
  *  失败时墓碑留着（带本进程令牌的唯一命名），回收交给陈旧接管。 */
 function restoreLock(source: string, target: string): void {
-  let restored = false;
-  try {
+  const restored = attempt(() => {
     linkSync(source, target);
-    restored = true;
-  } catch {
-    // 原位已被第三方占住（EEXIST）或文件系统不支持硬链接：留着墓碑，不覆盖别人的锁。
-  }
+  });
   if (restored) {
-    try {
+    // 删不掉只是留下一枚带本进程令牌的墓碑，不影响锁的正确性。
+    attempt(() => {
       rmSync(source, { force: true });
-    } catch {
-      // 删不掉只是留下一枚带本进程令牌的墓碑，不影响锁的正确性。
-    }
+    });
   }
 }
 
@@ -121,12 +136,7 @@ function takeOverStaleLock(lock: string, file: string, token: string): boolean {
     }
     // 超龄阈值 = 基础阈值 + 按数据文件大小估算的临界区耗时；数据文件 stat 不到时
     // （恰好被裁剪 rename 走）按 0 字节取基础阈值，下一轮再试。
-    let bytes = 0;
-    try {
-      bytes = statSync(file).size;
-    } catch {
-      // 数据文件 stat 不到（恰好被裁剪 rename 走）：按 0 取基础阈值，下一轮再试。
-    }
+    const bytes = sizeOrZero(file);
     staleMs = LOCK_STALE_MS + Math.ceil(bytes / STALE_BYTES_PER_MS);
     staleIno = info.ino;
     staleMtimeMs = info.mtimeMs;
@@ -159,11 +169,10 @@ function takeOverStaleLock(lock: string, file: string, token: string): boolean {
     return false;
   }
   const acquired = createLock(lock, token);
-  try {
+  // 墓碑删不掉只会留下一枚带持有者令牌的死文件，不影响锁的正确性。
+  attempt(() => {
     rmSync(grave, { force: true });
-  } catch {
-    // 墓碑删不掉只会留下一枚带持有者令牌的死文件，不影响锁的正确性。
-  }
+  });
   return acquired;
 }
 
@@ -207,11 +216,10 @@ function releaseLock(lock: string, token: string): void {
     restoreLock(released, lock);
     return;
   }
-  try {
+  // 删不掉只会留下一枚带自己令牌的死文件，不影响锁的正确性。
+  attempt(() => {
     rmSync(released, { force: true });
-  } catch {
-    // 删不掉只会留下一枚带自己令牌的死文件，不影响锁的正确性。
-  }
+  });
 }
 
 /** 在排他锁下执行临界区；拿不到锁返回 false（什么都不执行）。临界区无论成败都释放锁
@@ -272,34 +280,31 @@ function shrinkLocked(file: string, maxBytes: number): void {
       // mode/属主就此丢失——流水里带着工具错误原文与路径，权限被 umask 放宽是真实的事故。
       // chmodSync 把被 umask 抹掉的位补回（Windows 上没有权限位语义，此调用无害）。
       writeFileSync(tmp, shrunk, { mode: perm });
-      try {
+      // 补位失败不阻断替换：writeFileSync 的 mode 已经覆盖了绝大多数 umask 形态。
+      attempt(() => {
         chmodSync(tmp, perm);
-      } catch {
-        // 补位失败不阻断替换：writeFileSync 的 mode 已经覆盖了绝大多数 umask 形态。
-      }
+      });
       // 乐观并发校验放在 rename **紧前**：真正会被覆盖的是「写完 tmp → rename」这段窗口
       // 里那次不加锁的追加落下的行（大文件写 tmp 要几十到几百毫秒）。以前这道 stat 在写 tmp 之前，
       // 窗口被放大一个数量级。漏网的一行由追加侧 lineSurvivedFuse 兜住（三角约定见头注释）。
       if (statSync(file).size !== snapshotBytes) {
         // 快照之后有人写过：放弃本轮裁剪，删掉自己的临时文件（不留全文副本）。
-        try {
+        // 删不掉只会留下一枚带唯一名字的临时文件，不挡下一轮。
+        attempt(() => {
           rmSync(tmp, { force: true });
-        } catch {
-          // 删不掉只会留下一枚带唯一名字的临时文件，不挡下一轮。
-        }
+        });
         return;
       }
       renameSync(tmp, file);
     } catch (error) {
-      try {
+      // 临时文件删不掉不值得盖住真正的错因；它带唯一名字，不会挡住下一轮。
+      attempt(() => {
         rmSync(tmp, { force: true });
-      } catch {
-        // 临时文件删不掉不值得盖住真正的错因；它带唯一名字，不会挡住下一轮。
-      }
+      });
       throw error;
     }
   } catch {
-    /* 截断尽力而为 */
+    // gates-allow: 截断尽力而为，失败不能误伤紧接着的这次追加
   }
 }
 
@@ -346,6 +351,20 @@ function lineSurvivedFuse(file: string, payload: string): boolean {
  * **追加本身的失败不吞**：由调用方按各自的失败纪律记日志（本包的出口在
  * lib/lesson-jsonl.ts 的 catch）。
  */
+/**
+ * 保险丝下的独立裁尾：设置项被调低时要在**没有新追加**的情况下也把旧流水收进上限。
+ * 与 appendUnderFuse 的第一段共用同一个锁内实现；拿不到锁（别的进程正在写）就跳过——
+ * 下一次追加仍会先裁后写，不会把超限永久留在盘上。
+ */
+export function trimUnderFuse(file: string, maxBytes: number): void {
+  if (!Number.isFinite(maxBytes) || maxBytes <= 0) {
+    return;
+  }
+  withLock(file, () => {
+    shrinkLocked(file, maxBytes);
+  });
+}
+
 export function appendUnderFuse(file: string, payload: string, maxBytes: number): void {
   const locked = withLock(file, () => {
     if (maxBytes > 0) {

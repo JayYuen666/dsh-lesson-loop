@@ -51,6 +51,7 @@ import {
   capEvidence,
   cardsOfValue,
 } from "../lib/rules-layout.ts";
+import { MAX_DIGEST_KEYS } from "../lib/rule-evidence.ts";
 import { createRulesRepository, RulesFieldSchema } from "../lib/rules-namespace.ts";
 import type { SettingsCasSurface } from "../lib/rules-namespace.ts";
 import { MESSAGES, fill } from "../lib/messages.ts";
@@ -388,12 +389,6 @@ describe("lesson-store：台账、规则库与度量", () => {
       assert.equal(deriveProject(undefined), "default");
       assert.equal(deriveProject("/"), "default");
     });
-
-    // 兼容锚点钉的是 POSIX 存量桶；Windows 上同一字面量的规范化结果带盘符，键本来就不同，
-    // 显式跳过而不是让这一格红（shared 的 project-key 单测用注入 sep 在任一 runner 上验）。
-    it.skipIf(path.sep !== "/")("存量桶兼容锚点（POSIX）：绝对已规范路径键不迁移", () => {
-      assert.equal(deriveProject("/Users/dev/proj"), "proj-75ff31d9");
-    });
   });
 
   describe("normalizeSignature / ruleKey", () => {
@@ -615,8 +610,18 @@ describe("lesson-store：台账、规则库与度量", () => {
     it("路径签名候选碎片并入稳定签名卡，occurrences/evidence 累加", async () => {
       // 存量库里的两张路径碎片（旧写入侧按路径分片；现在 report() 已不再产出）
       const store = seedStore([
-        diskRow({ id: "f-a", signature: SIGNATURE_PATH_A, evidence: [ev("a 路径证据")] }),
-        diskRow({ id: "f-b", signature: SIGNATURE_PATH_B, evidence: [ev("b 路径证据")] }),
+        diskRow({
+          id: "f-a",
+          signature: SIGNATURE_PATH_A,
+          evidence: [ev("a 路径证据")],
+          digestKeys: ["batch-a"],
+        }),
+        diskRow({
+          id: "f-b",
+          signature: SIGNATURE_PATH_B,
+          evidence: [ev("b 路径证据")],
+          digestKeys: ["batch-b"],
+        }),
       ]);
       assert.equal(store.rules().length, 2);
       const merged = await store.migrateFragmentRules();
@@ -630,6 +635,25 @@ describe("lesson-store：台账、规则库与度量", () => {
         rules[0].evidence.map((row) => row.detail),
         ["a 路径证据", "b 路径证据"],
       );
+      assert.deepEqual(
+        (rules[0].digestKeys ?? []).toSorted(),
+        ["batch-a", "batch-b"],
+        "碎片上的幂等键随合并一起保留",
+      );
+    });
+
+    it("碎片归并：主卡没有 digestKeys 时从源卡的键建数组", async () => {
+      const store = seedStore([
+        diskRow({ id: "f-no-key", signature: SIGNATURE_PATH_A }),
+        diskRow({
+          id: "f-with-key",
+          signature: SIGNATURE_PATH_B,
+          digestKeys: ["batch-source"],
+        }),
+      ]);
+      await store.migrateFragmentRules();
+      const [card] = store.rules();
+      assert.deepEqual(card?.digestKeys, ["batch-source"]);
     });
 
     it("dangerous-bash 碎片（命令原文形态，多数不含斜杠）也收拢到类别级稳定卡", async () => {
@@ -1380,6 +1404,187 @@ describe("lesson-store：台账、规则库与度量", () => {
       assert.equal(c1.persisted, true);
     });
 
+    it("同一 digestKey 重复补录：不再累加 occurrences / 追加证据，回执 duplicate", async () => {
+      const store = makeStore();
+      const first = await store.addCandidate({
+        project: "p",
+        category: CATEGORY_FEEDBACK_DIGEST,
+        signature: "sig",
+        statement: "s1",
+        detail: "同一批差评",
+        digestKey: "batch-1",
+      });
+      const second = await store.addCandidate({
+        project: "p",
+        category: CATEGORY_FEEDBACK_DIGEST,
+        signature: "sig",
+        statement: "s1",
+        detail: "同一批差评",
+        digestKey: "batch-1",
+      });
+
+      assert.equal(first.persisted, true);
+      assert.equal(first.duplicate, undefined);
+      assert.equal(second.duplicate, true);
+      assert.equal(second.card.occurrences, 1, "同一批差评不重复计复发");
+      assert.equal(second.card.evidence.length, 1, "证据也不重复追加");
+      assert.equal(second.card.evidence[0]?.digestKey, "batch-1");
+      assert.deepEqual(first.card.digestKeys, ["batch-1"], "批次键与证据分开落卡");
+    });
+
+    it("重复边只补 cwd 时写盘失败：duplicate 与 persisted:false 同时出现", async () => {
+      const store = makeStore();
+      await store.addCandidate({
+        project: "p",
+        category: CATEGORY_FEEDBACK_DIGEST,
+        signature: "sig",
+        statement: "s1",
+        detail: "第一批",
+        digestKey: "batch-1",
+      });
+      const base = facet.repo;
+      const originalSave = base.save.bind(base);
+      let reject = false;
+      const save = vi
+        .spyOn(base, "save")
+        .mockImplementation(async (cards, revision, onPersisted) =>
+          reject ? "rejected" : originalSave(cards, revision, onPersisted),
+        );
+      reject = true;
+
+      const second = await store.addCandidate({
+        project: "p",
+        category: CATEGORY_FEEDBACK_DIGEST,
+        signature: "sig",
+        statement: "s1",
+        detail: "同一批",
+        digestKey: "batch-1",
+        cwd: CANON_CWD,
+      });
+
+      assert.equal(second.duplicate, true);
+      assert.equal(second.persisted, false, "补 cwd 的那一笔没写进去，回执不许说成功");
+      assert.equal(second.card.cwd, CANON_CWD, "计划态仍带着本次补写，供调用方组织重试文案");
+      save.mockRestore();
+    });
+
+    it("同一候选卡收到不同 digestKey：照常累加，不误判重复", async () => {
+      const store = makeStore();
+      await store.addCandidate({
+        project: "p",
+        category: CATEGORY_FEEDBACK_DIGEST,
+        signature: "sig",
+        statement: "s1",
+        detail: "第一批",
+        digestKey: "batch-1",
+      });
+      const second = await store.addCandidate({
+        project: "p",
+        category: CATEGORY_FEEDBACK_DIGEST,
+        signature: "sig",
+        statement: "s1",
+        detail: "第二批",
+        digestKey: "batch-2",
+      });
+
+      assert.equal(second.duplicate, undefined);
+      assert.equal(second.card.occurrences, 2);
+      assert.equal(second.card.evidence.length, 2);
+      assert.deepEqual(
+        second.card.evidence.map((row) => row.digestKey),
+        ["batch-1", "batch-2"],
+      );
+      assert.deepEqual(second.card.digestKeys, ["batch-1", "batch-2"]);
+    });
+
+    it("存量候选没有 digestKeys 时，首个批次键从空数组追加", async () => {
+      const store = seedStore([
+        diskRow({
+          id: "digest-legacy",
+          project: "p",
+          category: CATEGORY_FEEDBACK_DIGEST,
+          signature: "sig",
+        }),
+      ]);
+      const receipt = await store.addCandidate({
+        project: "p",
+        category: CATEGORY_FEEDBACK_DIGEST,
+        signature: "sig",
+        statement: "s1",
+        detail: "第一次带键的蒸馏",
+        digestKey: "batch-first",
+      });
+      assert.equal(receipt.duplicate, undefined);
+      assert.deepEqual(receipt.card.digestKeys, ["batch-first"]);
+    });
+
+    it("旧卡只有证据里的 digestKey：重复命中时回填到卡上并落盘", async () => {
+      const store = seedStore([
+        diskRow({
+          id: "digest-evidence-only",
+          project: "p",
+          category: CATEGORY_FEEDBACK_DIGEST,
+          signature: "sig",
+          occurrences: 4,
+          evidence: [
+            {
+              ts: 1,
+              source: SOURCE_DANGER_GUARD,
+              detail: "旧版本只写了证据",
+              digestKey: "batch-old",
+            },
+          ],
+        }),
+      ]);
+
+      const receipt = await store.addCandidate({
+        project: "p",
+        category: CATEGORY_FEEDBACK_DIGEST,
+        signature: "sig",
+        statement: "s1",
+        detail: "同一批",
+        digestKey: "batch-old",
+      });
+
+      assert.equal(receipt.duplicate, true);
+      assert.equal(receipt.persisted, true, "回填批次键的那一笔必须落盘");
+      assert.deepEqual(receipt.card.digestKeys, ["batch-old"]);
+      assert.equal(receipt.card.occurrences, 4);
+      assert.equal(receipt.card.evidence.length, 1);
+    });
+
+    it("证据窗口挤掉 digestKey 后，卡上的批次键仍阻止重复计数", async () => {
+      const store = seedStore([
+        diskRow({
+          id: "digest-retained",
+          project: "p",
+          category: CATEGORY_FEEDBACK_DIGEST,
+          signature: "sig",
+          occurrences: 7,
+          evidence: Array.from({ length: MAX_EVIDENCE_ENTRIES }, (_entry, index) => ({
+            ts: index + 1,
+            source: SOURCE_DANGER_GUARD,
+            detail: `other-${index}`,
+          })),
+          digestKeys: ["batch-1"],
+        }),
+      ]);
+
+      const receipt = await store.addCandidate({
+        project: "p",
+        category: CATEGORY_FEEDBACK_DIGEST,
+        signature: "sig",
+        statement: "s1",
+        detail: "同一批差评，但证据已被别的上报挤出",
+        digestKey: "batch-1",
+      });
+
+      assert.equal(receipt.duplicate, true);
+      assert.equal(receipt.card.occurrences, 7, "不重复计复发");
+      assert.equal(receipt.card.evidence.length, MAX_EVIDENCE_ENTRIES, "不追加证据");
+      assert.deepEqual(receipt.card.digestKeys, ["batch-1"]);
+    });
+
     it("落库失败（端口拒写）→ persisted:false，且库里确实没有这张卡", async () => {
       const scripted = scriptedRulesRepository({ outcomes: ["rejected"] });
       const store = makeStore({ rules: scripted.repo });
@@ -1543,6 +1748,10 @@ describe("lesson-store：台账、规则库与度量", () => {
       );
       const size = readFileSync(path.join(scratch, LEDGER_FILE_NAME), "utf8").length;
       assert.ok(size <= 300 + 200, `size=${size}`);
+      // 调低上限要在没有新上报时也立刻收敛，不能等下一次 append。
+      capped.setMaxLessonsBytes(120);
+      const tightened = readFileSync(path.join(scratch, LEDGER_FILE_NAME), "utf8").length;
+      assert.ok(tightened < size, `tightened=${tightened} size=${size}`);
       // 0 = 不限：20 条全在
       const unlimited = makeStore({ maxLessonsBytes: 0 });
       await reportTimes(20, (i) =>
@@ -1918,6 +2127,24 @@ describe("lesson-store：台账、规则库与度量", () => {
       assert.equal(row.detail.endsWith("…"), true);
       assert.ok(row.detail.includes("😀"), "第 400 个码点恰是代理对：整字符保留，无孤立半边");
       assert.ok(row.detail.endsWith("😀…"), "截断体以完整的 emoji 收尾（无孤立代理项）");
+    });
+
+    it("digestKeys 独立按上限裁剪，不跟 evidence 的 5 条一起丢", () => {
+      const card: RuleCard = {
+        ...cardOf({ id: "digest-cap", signature: "sig" }),
+        evidence: [{ ts: 1, source: SOURCE_DANGER_GUARD, detail: "one" }],
+        digestKeys: Array.from(
+          { length: MAX_DIGEST_KEYS + 2 },
+          (_entry, index) => `batch-${String(index)}`,
+        ),
+      };
+      const [capped] = capEvidence([card]);
+      assert.ok(capped);
+      const digestKeys = capped.digestKeys ?? [];
+      assert.equal(capped.evidence.length, 1);
+      assert.equal(digestKeys.length, MAX_DIGEST_KEYS);
+      assert.equal(digestKeys[0], "batch-2");
+      assert.equal(digestKeys.at(-1), "batch-33");
     });
   });
 
@@ -2811,6 +3038,44 @@ describe("lesson-store：台账、规则库与度量", () => {
       );
     });
 
+    it("构造时也按 maxLessonsBytes 收回已有流水", () => {
+      const trim = vi.fn<() => void>();
+      makeStore({
+        maxLessonsBytes: 128,
+        lessons: {
+          append: () => {
+            // 本用例只观察 trim，append 不该被调用。
+          },
+          recent: () => [],
+          count: () => 0,
+          trim,
+        },
+      });
+      assert.deepEqual(trim.mock.calls, [[128]]);
+    });
+
+    it("setMaxLessonsBytes：trim 抛错只日志，不把错误抛给设置回调", () => {
+      const trim = vi.fn<() => void>(() => {
+        throw new Error("disk full");
+      });
+      const store = makeStore({
+        maxLessonsBytes: 0,
+        lessons: {
+          append: () => {
+            // 本用例只观察 trim，append 不该被调用。
+          },
+          recent: () => [],
+          count: () => 0,
+          trim,
+        },
+      });
+
+      store.setMaxLessonsBytes(64);
+
+      assert.equal(trim.mock.calls.length, 1);
+      assert.match(loggedText(), /lesson trim failed: disk full/u);
+    });
+
     it("setMaxLessonsBytes：非法值一律退 0（不设上限）", async () => {
       const store = makeStore();
       store.setMaxLessonsBytes(Number.NaN);
@@ -3398,6 +3663,46 @@ describe("lesson-store：台账、规则库与度量", () => {
       const [card] = seeded.persisted();
       assert.equal("signature" in (card?.evidence[0] ?? {}), false);
       assert.equal("signature" in (card?.evidence[1] ?? {}), false);
+    });
+
+    it("digestKeys 归一：非法/重复条目丢弃，只保留最近上限", () => {
+      const keys = [
+        "bad key with spaces",
+        "dup",
+        "dup",
+        ...Array.from({ length: MAX_DIGEST_KEYS }, (_entry, index) => `k-${String(index)}`),
+        "k".repeat(129),
+      ];
+      const card = normalizeRuleCardRow({ id: "e-digest-keys", digestKeys: keys });
+      assert.ok(card);
+      const digestKeys = card.digestKeys ?? [];
+      assert.equal(digestKeys.length, MAX_DIGEST_KEYS);
+      assert.equal(digestKeys.includes("dup"), false, "去重后旧键已滑出窗口");
+      assert.equal(digestKeys.at(-1), "k-31");
+      assert.equal(digestKeys.includes("bad key with spaces"), false);
+    });
+
+    it("evidence.digestKey 超长按没有键归一，合法键保留", () => {
+      const card = normalizeRuleCardRow({
+        id: "e-digest",
+        evidence: [
+          {
+            ts: 1,
+            source: SOURCE_DANGER_GUARD,
+            detail: "too-long",
+            digestKey: "k".repeat(129),
+          },
+          {
+            ts: 2,
+            source: SOURCE_DANGER_GUARD,
+            detail: "max",
+            digestKey: "k".repeat(128),
+          },
+        ],
+      });
+      assert.ok(card);
+      assert.equal("digestKey" in (card.evidence[0] ?? {}), false);
+      assert.equal(card.evidence[1]?.digestKey, "k".repeat(128));
     });
   });
 

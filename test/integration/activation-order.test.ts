@@ -29,6 +29,7 @@ import { LessonDb } from "../../lib/lesson-db.ts";
 import { RULES_FIELD, SETTINGS_NAMESPACE } from "../../lib/rules-layout.ts";
 import { makeSettingsProvider } from "../rules-fake.ts";
 import type { SettingsProviderFake } from "../rules-fake.ts";
+import { migrateFixtureDb } from "../db-fixture.ts";
 
 const PKG_ROOT = path.resolve(import.meta.dirname, "../..");
 const FIXTURE_DIR = path.join(PKG_ROOT, ".tmp", "activation");
@@ -129,6 +130,7 @@ describe("装载时序：开机迁移只在本条目 ACTIVE 之后读规则库",
     scratch = mkdtempSync(path.join(tmpdir(), "lesson-activation-"));
     origDshHome = process.env["DSH_HOME"];
     process.env["DSH_HOME"] = scratch;
+    migrateFixtureDb(path.join(scratch, "data", ENTRY_ID, "lesson-loop.db"));
   });
 
   afterEach(async () => {
@@ -158,6 +160,7 @@ describe("装载时序：开机迁移只在本条目 ACTIVE 之后读规则库",
       },
     });
     const trace: DescribeSample[] = [];
+    // type-escape: 真 Context 与测试用的极简面按名义类型互不兼容（cordis 类名义比），只能用单元面冒充整机
     const ctx = new Context() as unknown as TestCtx;
     const entryState = (): number | undefined => {
       const entry = [...ctx.loader.entries()].find((row) => row.id === ENTRY_ID);

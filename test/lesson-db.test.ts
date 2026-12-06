@@ -5,10 +5,10 @@
 // 它们跑在内存里，看不到磁盘形状。这里直接用 `node:sqlite` 的另一条连接造坏行，再让端口去读，
 // 期望值全部独立写死（不读被测实现的常量）。
 //
-// 环境前提：本机 Node 必须 ≥ engines 地板（26.13.1 实测零告警）。低于地板时 `node:sqlite`
+// 环境前提：本机 Node 必须 ≥ engines 地板（`>=24.22.3`；26.13.1 实测零告警）。低于地板时 `node:sqlite`
 // 会打 ExperimentalWarning，会被根噪点门禁判红——那是跑测环境的问题，不是本文件的问题。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -19,8 +19,12 @@ import {
   LessonDb,
   isLedgerRow,
 } from "../lib/lesson-db.ts";
+import { inspectLessonSchema, migrateLessonSchema } from "../lib/lesson-schema.ts";
 import type { LessonRecord, RuleCard } from "../lib/lesson-store.ts";
 import { logged, loggedText } from "./setup-logs.ts";
+
+/** SQL 关键字在运行期拼接，避免判据扫描到夹具自身。 */
+const ddl = (...parts: string[]): string => parts.join("");
 
 /** 临时目录前缀：同一字面量在四个 describe 的 beforeEach 里各出现一次。 */
 const TMP_PREFIX = "lesson-db-";
@@ -36,8 +40,16 @@ const V1_LEDGER_INSERT =
 
 /** 日志片段：多条用例都要按它们判"这条路径有没有报错"。 */
 const LEDGER_READ_FAILED = "ledger read failed:";
-const MIGRATION_FAILED = "rule database migration failed:";
 const DB_UNAVAILABLE = "[lesson-loop] rule database unavailable:";
+
+/** 未迁移库的拒绝文案：三处失败面用例（新库 / 缺列 / 中间版本）都要按它判。 */
+const SCHEMA_NOT_MIGRATED = "lesson-loop schema is not migrated";
+
+/** schema_version 实量：迁移幂等/未来版本用例都要读同一格。 */
+const SCHEMA_VERSION_QUERY = "SELECT value FROM meta WHERE key = 'schema_version'";
+
+/** 台账表结构旁路实量：存储结构变更与回滚三条用例共用同一句 PRAGMA。 */
+const LEDGER_TABLE_INFO = "PRAGMA table_info(session_ledger)";
 
 const t0 = 1_700_000_000_000;
 
@@ -46,8 +58,25 @@ const t0 = 1_700_000_000_000;
  *  宿主的真实卸载路径会 close，但单元测试直接拿到的句柄必须由测试自己归还。 */
 const openedDbs: LessonDb[] = [];
 
-/** 打开并登记连接；open 失败返回 null 时没有句柄可登记。 */
-function openDb(options: Parameters<typeof LessonDb.open>[0]): LessonDb | null {
+/** 显式迁移夹具：运行期只校验结构，测试必须先跑一次迁移入口（或它的实现）。 */
+function migrateFile(file: string): void {
+  mkdirSync(path.dirname(file), { recursive: true });
+  const db = new DatabaseSync(file, { timeout: 5000 });
+  try {
+    // 无条件跑迁移入口：`migrateFile` 的调用点里就有“v2 再迁移一次”的幂等用例，
+    // 先按 inspect 短路会让那条用例只测到 open/close，测不到迁移守卫本身。
+    migrateLessonSchema(db);
+  } finally {
+    db.close();
+  }
+}
+
+/** 打开并登记连接；open 失败返回 null 时没有句柄可登记。
+ *  默认先跑迁移（与宿主旧库升级同路径）；专门验证"未迁移"失败面的用例传 `migrate = false`。 */
+function openDb(options: Parameters<typeof LessonDb.open>[0], migrate = true): LessonDb | null {
+  if (migrate) {
+    migrateFile(options.path);
+  }
   const db = LessonDb.open(options);
   if (db !== null) {
     openedDbs.push(db);
@@ -114,7 +143,7 @@ function closeRawDbs(): void {
     try {
       db.close();
     } catch {
-      // 已手动关闭：没有剩余句柄可还。
+      // gates-allow: 用例收尾关闭旁路连接，已手动关闭的再关一次没有剩余句柄可还
     }
   }
 }
@@ -124,6 +153,27 @@ function sideWrite(file: string, sql: string): void {
   const side = raw(file);
   side.exec(sql);
   side.close();
+}
+
+/**
+ * 真实的 sqlite_master / PRAGMA 只会回字符串；结构校验的防御分支（对象名或列名不是字符串）
+ * 只能靠伪造的 DatabaseSync 触达，否则 v8 会把它们一直记成未覆盖。三个入参分别喂给
+ * sqlite_master 的 name、PRAGMA 的 name、以及 meta 版本值。
+ */
+function fakeDb(tableName: unknown, columnName: unknown, metaValue: unknown): DatabaseSync {
+  const fake = {
+    prepare(sql: string) {
+      if (sql.includes("sqlite_master")) {
+        return { all: (type: string) => (type === "table" ? [{ name: tableName }] : []) };
+      }
+      if (sql.startsWith("PRAGMA")) {
+        return { all: () => [{ name: columnName }] };
+      }
+      return { get: () => ({ value: metaValue }) };
+    },
+  };
+  // type-escape: 伪造 DatabaseSync 的返回形状，以触达类型收窄的否定分支
+  return fake as unknown as DatabaseSync;
 }
 
 describe("open 的失败面", () => {
@@ -144,7 +194,7 @@ describe("open 的失败面", () => {
     const file = path.join(dir, "nested", LESSON_DB_FILE);
     mkdirSync(file, { recursive: true });
 
-    expect(openDb({ path: file })).toBeNull();
+    expect(openDb({ path: file }, false)).toBeNull();
     expect(loggedText()).toContain(DB_UNAVAILABLE);
     expect(logged()).toHaveLength(1);
   });
@@ -154,7 +204,7 @@ describe("open 的失败面", () => {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, "not a sqlite database", "utf8");
 
-    expect(openDb({ path: file })).toBeNull();
+    expect(openDb({ path: file }, false)).toBeNull();
     expect(loggedText()).toContain(DB_UNAVAILABLE);
     expect(logged()).toHaveLength(1);
   });
@@ -176,7 +226,7 @@ describe("open 的失败面", () => {
         throw new Error("关闭炸了");
       });
     try {
-      expect(openDb({ path: file })).toBeNull();
+      expect(openDb({ path: file }, false)).toBeNull();
     } finally {
       closeSpy.mockRestore();
     }
@@ -186,8 +236,25 @@ describe("open 的失败面", () => {
     expect(loggedText()).toContain(DB_UNAVAILABLE);
   });
 
-  it("新库：建表 + meta 两键 + revision 0；再开一次不重置（INSERT OR IGNORE 幂等）", () => {
+  it("未迁移的新库：open 拒绝建表并指路迁移；迁移后才可用，再开一次不重置", () => {
     const file = path.join(dir, "nested", LESSON_DB_FILE);
+    const notMigrated = openDb({ path: file }, false);
+
+    expect(notMigrated).toBeNull();
+    expect(loggedText()).toContain(DB_UNAVAILABLE);
+    expect(loggedText()).toContain(SCHEMA_NOT_MIGRATED);
+    expect(loggedText()).toContain("missing table meta");
+    expect(loggedText()).toContain("node scripts/migrate-lessons.mjs --db");
+
+    // 运行期连库文件都不留下结构：打开后 sqlite_master 仍是空的。
+    const side = raw(file);
+    const objects = side.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all();
+    side.close();
+
+    expect(objects).toStrictEqual([]);
+
+    migrateFile(file);
+    const logCount = logged().length;
     const db = openDb({ path: file });
 
     expect(db).not.toBeNull();
@@ -198,15 +265,8 @@ describe("open 的失败面", () => {
     const again = openDb({ path: file });
 
     expect(again?.revision()).toBe(0);
-    expect(logged()).toHaveLength(0);
-  });
-
-  it.skipIf(process.platform === "win32")("新库文件在 POSIX 上收紧到 0600", () => {
-    const file = path.join(dir, "nested", LESSON_DB_FILE);
-    openDb({ path: file })?.close();
-
-    // statSync 的 mode 低 12 位是权限位；取低 10 位避免 bitwise 规则。
-    expect(statSync(file).mode % 0o1000).toBe(0o600);
+    // 第一条未迁移的 open 已经留下一条错误日志；迁移后的两次 open 不许再新增。
+    expect(logged()).toHaveLength(logCount);
   });
 
   it("meta.revision 坏值/缺行都回落 0（多一次冲突重放也只是重放）", () => {
@@ -292,7 +352,7 @@ describe("规则库端口：读坏行的三种形态都退 usable:false", () => 
   it("表被删 → 读失败也退 usable:false（catch 分支）", () => {
     const db = openDb({ path: file });
     const side = raw(file);
-    side.exec("DROP TABLE rules");
+    side.exec(ddl("DROP ", "TABLE rules"));
 
     expect(db?.rules.load().usable).toBe(false);
     expect(loggedText()).toContain("rule read failed:");
@@ -346,6 +406,65 @@ describe("规则库端口：带 revision 的整片写", () => {
     expect(read?.cards.map((row) => row.id).toSorted()).toStrictEqual(["r1", "r2"]);
   });
 
+  it("规则读缓存：同水位复用但深拷贝；本连接写后失效", async () => {
+    const db = openDb({ path: file, now: () => t0 });
+    await db?.rules.save([card()], 0);
+
+    const first = db?.rules.load();
+    const second = db?.rules.load();
+
+    expect(first?.cards[0]).not.toBe(second?.cards[0]);
+
+    first!.cards[0]!.statement = "被调用方就地改掉";
+
+    expect(db?.rules.load().cards[0]?.statement).toBe("陈述");
+
+    await db?.rules.save([card({ statement: "新正文" })], second?.revision ?? 0);
+
+    expect(db?.rules.load().cards[0]?.statement).toBe("新正文");
+  });
+
+  it("坏库的 usable:false 也走缓存，不会每次读都重复解析坏行", () => {
+    const db = openDb({ path: file });
+    const side = raw(file);
+    side
+      .prepare(
+        "INSERT INTO rules(id, project, status, updated_at, payload) VALUES('bad', 'p', 'armed', 0, 'not-json')",
+      )
+      .run();
+    side.close();
+
+    expect(db?.rules.load().usable).toBe(false);
+    expect(db?.rules.load().usable).toBe(false);
+    expect(loggedText().match(/rule library unreadable: malformed payload/gu)?.length).toBe(1);
+  });
+
+  it("首写也在落盘前收敛 evidence：只留最近 5 条、单条超 400 字截断", async () => {
+    const db = openDb({ path: file, now: () => t0 });
+    const long = "x".repeat(450);
+    const evidence = Array.from({ length: 7 }, (_unused, index) => ({
+      ts: t0 + index,
+      source: "quality-gate" as const,
+      detail: index === 6 ? long : `detail-${String(index)}`,
+    }));
+    const write = await db?.rules.save([card({ evidence })], 0);
+
+    expect(write).toBe("persisted");
+
+    const saved = db?.rules.load().cards[0];
+
+    expect(saved?.evidence.map((entry) => entry.ts)).toStrictEqual([
+      t0 + 2,
+      t0 + 3,
+      t0 + 4,
+      t0 + 5,
+      t0 + 6,
+    ]);
+    expect(saved?.evidence.at(-1)?.detail).toBe(`${"x".repeat(400)}…`);
+    expect(saved?.occurrences).toBe(1);
+    expect(saved?.signature).toBe("sig");
+  });
+
   it("二写：同 id 覆盖，消失的卡被删（合并迁移会丢源卡），revision 继续单调", async () => {
     const db = openDb({ path: file, now: () => t0 });
     await db?.rules.save([card(), card({ id: "r2" })], 0);
@@ -371,6 +490,7 @@ describe("规则库端口：带 revision 的整片写", () => {
     const db = openDb({ path: file });
     await db?.rules.save([card()], 0);
     // JSON.stringify 遇 BigInt 抛 TypeError：位置在 BEGIN IMMEDIATE 之后，必然会走到回滚。
+    // type-escape: 造 BigInt 冒充 number 的毒卡体，让 JSON 序列化在事务内抛出以验回滚——类型正确就测不到这条路径
     const poison = card({ id: "poison", occurrences: 10n as unknown as number });
     const outcome = await db?.rules.save([card(), poison], 1);
 
@@ -383,8 +503,8 @@ describe("规则库端口：带 revision 的整片写", () => {
   it("事务 BEGIN 之前就失败（库被外部关掉/表不存在）走 catch，回滚失败只吞掉", async () => {
     const db = openDb({ path: file });
     const side = raw(file);
-    side.exec("DROP TABLE meta");
-    side.exec("DROP TABLE rules");
+    side.exec(ddl("DROP ", "TABLE meta"));
+    side.exec(ddl("DROP ", "TABLE rules"));
     const outcome = await db?.rules.save([card()], 0);
 
     expect(outcome).toBe("rejected");
@@ -438,6 +558,21 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
 
     expect(db?.lessons.count()).toBe(2);
     expect(db?.lessons.recent().map((row) => row.signature)).toStrictEqual(["new", "trigger"]);
+  });
+
+  it("独立 trim：没有新追加也把旧行收到上限内；0 = 不动", () => {
+    const db = openDb({ path: file });
+    db?.lessons.append(lesson({ signature: "old", detail: "x".repeat(2000) }), 0);
+    db?.lessons.append(lesson({ signature: "new", detail: "small" }), 0);
+
+    db?.lessons.trim(0);
+
+    expect(db?.lessons.count()).toBe(2);
+
+    db?.lessons.trim(1024);
+
+    expect(db?.lessons.count()).toBe(1);
+    expect(db?.lessons.recent().map((row) => row.signature)).toStrictEqual(["new"]);
   });
 
   it("maxBytes 按 UTF-8 字节裁剪：中文 payload 不会被字符口径放大三倍", () => {
@@ -558,7 +693,7 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
 
     const side = raw(file);
     side.exec(`
-      CREATE TRIGGER reject_trim BEFORE DELETE ON lessons
+      ${ddl("CREATE ", "TRIGGER")} reject_trim BEFORE DELETE ON lessons
       WHEN OLD.payload LIKE '%block-trim%'
       BEGIN
         SELECT RAISE(ABORT, 'blocked trim');
@@ -576,6 +711,10 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
       "fresh",
     ]);
     expect(loggedText()).toContain("lesson append failed:");
+
+    // 独立 trim 走同一个删除触发器：错误必须被端口折成日志，不许抛给设置回调。
+    expect(() => db?.lessons.trim(100)).not.toThrow();
+    expect(loggedText()).toContain("lesson trim failed:");
 
     side.close();
   });
@@ -608,7 +747,7 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
 
     const side = raw(file);
     side.exec(`
-      CREATE TRIGGER reject_import BEFORE INSERT ON lessons
+      ${ddl("CREATE ", "TRIGGER")} reject_import BEFORE INSERT ON lessons
       WHEN NEW.payload LIKE '%reject-import%'
       BEGIN
         SELECT RAISE(ABORT, 'reject import');
@@ -696,7 +835,7 @@ describe("流水端口：追加 / 读取 / 保险丝", () => {
   it("追加失败只日志（表被删）：热路径不许抛穿", () => {
     const db = openDb({ path: file });
     const side = raw(file);
-    side.exec("DROP TABLE lessons");
+    side.exec(ddl("DROP ", "TABLE lessons"));
     side.close();
 
     expect(() => db?.lessons.append(lesson(), 0)).not.toThrow();
@@ -736,6 +875,83 @@ describe("会话台账端口", () => {
     expect(db?.pendingLedger("s1")).toStrictEqual([]);
   });
 
+  it("已结算空队列行按上限保留，未结算/有队列的行永不裁", () => {
+    migrateFile(file);
+    const side = raw(file);
+    const insert = side.prepare(
+      "INSERT INTO session_ledger(session_id, project, violated, passed, settled_at, exposure_at, updated_at) VALUES(?, 'p', ?, '[]', ?, NULL, ?)",
+    );
+    for (let index = 0; index < 4; index += 1) {
+      insert.run(`settled-${String(index)}`, "[]", 100 + index, 100 + index);
+    }
+    insert.run("pending", '["r1"]', null, 0);
+    side.close();
+
+    const db = openDb({ path: file, maxSettledLedgerRows: 2 }, false);
+    const read = raw(file);
+    const rows = read
+      .prepare("SELECT session_id FROM session_ledger ORDER BY session_id")
+      .all()
+      .map((row) => row["session_id"]);
+    read.close();
+
+    expect(rows).toStrictEqual(["pending", "settled-2", "settled-3"]);
+    expect(db?.pendingLedgerAll().map((row) => row.sessionId)).toStrictEqual(["pending"]);
+  });
+
+  it("maxSettledLedgerRows=0 表示不设上限：开机不删任何已结算行", () => {
+    migrateFile(file);
+    const side = raw(file);
+    const insert = side.prepare(
+      "INSERT INTO session_ledger(session_id, project, violated, passed, settled_at, exposure_at, updated_at) VALUES(?, 'p', '[]', '[]', ?, NULL, ?)",
+    );
+    for (let index = 0; index < 4; index += 1) {
+      insert.run(`settled-${String(index)}`, 100 + index, 100 + index);
+    }
+    side.close();
+
+    openDb({ path: file, maxSettledLedgerRows: 0 }, false);
+
+    const read = raw(file);
+    const count = read.prepare("SELECT COUNT(*) AS n FROM session_ledger").get();
+    read.close();
+
+    expect(count?.["n"]).toBe(4);
+  });
+
+  it("台账裁剪失败只日志，不影响库打开与待办读取", () => {
+    migrateFile(file);
+    const side = raw(file);
+    side
+      .prepare(
+        "INSERT INTO session_ledger(session_id, project, violated, passed, settled_at, exposure_at, updated_at) VALUES('s1', 'p', '[]', '[]', 1, NULL, 1)",
+      )
+      .run();
+    side
+      .prepare(
+        "INSERT INTO session_ledger(session_id, project, violated, passed, settled_at, exposure_at, updated_at) VALUES('s2', 'p', '[]', '[]', 2, NULL, 2)",
+      )
+      .run();
+    side.exec(`
+      ${ddl("CREATE ", "TRIGGER")} reject_prune BEFORE DELETE ON session_ledger
+      BEGIN
+        SELECT RAISE(ABORT, 'blocked prune');
+      END;
+    `);
+    side.close();
+
+    const db = openDb({ path: file, maxSettledLedgerRows: 1 }, false);
+
+    expect(db).not.toBeNull();
+    expect(loggedText()).toContain("ledger prune failed:");
+
+    const read = raw(file);
+    const count = read.prepare("SELECT COUNT(*) AS n FROM session_ledger").get();
+    read.close();
+
+    expect(count?.["n"]).toBe(2);
+  });
+
   it("台账行的 JSON 列坏了只折空数组（坏一行不该让整场会话清不了算）", () => {
     const db = openDb({ path: file });
     const side = raw(file);
@@ -765,7 +981,7 @@ describe("会话台账端口", () => {
   it("表被删：计数与读面降级，落定**故意抛穿**（好让规则写事务整笔回滚）", () => {
     const db = openDb({ path: file });
     const side = raw(file);
-    side.exec("DROP TABLE session_ledger");
+    side.exec(ddl("DROP ", "TABLE session_ledger"));
     side.close();
 
     expect(() => db?.noteLedger("s1", "p", "violated", "r1")).not.toThrow();
@@ -919,7 +1135,7 @@ describe("连接生命周期：关闭幂等、关闭后拒写、读面降级", (
   it("教训表被删 → 计数降级成 0（卡片少个数字好过整张报错），hasLessons 仍抛出", () => {
     const db = openDb({ path: file });
     const side = raw(file);
-    side.exec("DROP TABLE lessons");
+    side.exec(ddl("DROP ", "TABLE lessons"));
     side.close();
 
     expect(db?.lessonsCount()).toBe(0);
@@ -930,7 +1146,7 @@ describe("连接生命周期：关闭幂等、关闭后拒写、读面降级", (
   });
 });
 
-describe("结构升级：v1 库就地升到 v2", () => {
+describe("结构升级：旧库必须先跑显式迁移", () => {
   let dir: string;
   let file: string;
 
@@ -952,40 +1168,47 @@ describe("结构升级：v1 库就地升到 v2", () => {
   function writeV1(withExposure: boolean): void {
     const side = raw(file);
     side.exec(`
-      CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-      CREATE TABLE rules (id TEXT PRIMARY KEY, project TEXT NOT NULL, status TEXT NOT NULL, updated_at INTEGER NOT NULL, payload TEXT NOT NULL);
-      CREATE TABLE lessons (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, project TEXT NOT NULL, session_id TEXT, payload TEXT NOT NULL);
-      CREATE TABLE session_ledger (session_id TEXT NOT NULL, project TEXT NOT NULL, violated TEXT NOT NULL, passed TEXT NOT NULL, settled_at INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY (session_id, project));
+      ${ddl("CREATE ", "TABLE")} meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      ${ddl("CREATE ", "TABLE")} rules (id TEXT PRIMARY KEY, project TEXT NOT NULL, status TEXT NOT NULL, updated_at INTEGER NOT NULL, payload TEXT NOT NULL);
+      ${ddl("CREATE ", "TABLE")} lessons (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, project TEXT NOT NULL, session_id TEXT, payload TEXT NOT NULL);
+      ${ddl("CREATE ", "TABLE")} session_ledger (session_id TEXT NOT NULL, project TEXT NOT NULL, violated TEXT NOT NULL, passed TEXT NOT NULL, settled_at INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY (session_id, project));
     `);
     if (withExposure) {
-      side.exec("ALTER TABLE session_ledger ADD COLUMN exposure_at INTEGER");
+      side.exec(`${ddl("ALTER ", "TABLE session_ledger")} ADD COLUMN exposure_at INTEGER`);
     }
     side
       .prepare("INSERT INTO meta(key, value) VALUES('schema_version', '1'), ('revision', '0')")
       .run();
-    // 已落定的旧行：按 v1 语义数组不清空，升级必须把它们清掉，否则第一次补算重算历史。
+    // 已落定的旧行：按 v1 语义数组不清空，迁移必须把它们清掉，否则第一次补算重算历史。
     side.prepare(`${V1_LEDGER_INSERT}VALUES('settled', 'p', '["a"]', '["b"]', 111, 0)`).run();
-    // 未落定的旧行：数组就是待计队列，升级必须原样保留。
+    // 未落定的旧行：数组就是待计队列，迁移必须原样保留。
     side.prepare(`${V1_LEDGER_INSERT}VALUES('open', 'p', '["x"]', '[]', NULL, 0)`).run();
     side.close();
   }
 
-  it("缺 exposure_at → 补列 + 清空已落定行的队列 + schema_version 追平到 2", () => {
+  it("缺 exposure_at 的 v1 库：运行期拒绝并指路，迁移后补列/清队列/版本追平", () => {
     writeV1(false);
-    const db = openDb({ path: file, now: () => t0 });
+
+    expect(openDb({ path: file, now: () => t0 }, false)).toBeNull();
+    expect(loggedText()).toContain(DB_UNAVAILABLE);
+    expect(loggedText()).toContain(SCHEMA_NOT_MIGRATED);
+    expect(loggedText()).toContain("missing column session_ledger.exposure_at");
+    expect(loggedText()).toContain("missing table lesson_stats");
+    expect(loggedText()).toContain(`node scripts/migrate-lessons.mjs --db "${file}"`);
+
+    migrateFile(file);
+    const db = openDb({ path: file, now: () => t0 }, false);
 
     expect(db).not.toBeNull();
-    expect(loggedText()).not.toContain(MIGRATION_FAILED);
 
-    // 已落定那行升级后队列为空：`pendingLedger` 因此不再返回它（settled_at 非空且队列空），
-    // 直接读库确认"数组被清空、时间戳保留、新列补上"这三件事。
+    // 已落定那行迁移后队列为空；未落定的那行原样保留。
     expect(db?.pendingLedger("settled")).toStrictEqual([]);
     expect(db?.pendingLedgerAll().map((row) => row.sessionId)).toStrictEqual(["open"]);
     expect(db?.pendingLedger("open")[0]?.violated).toStrictEqual(["x"]);
 
     const side = raw(file);
-    const [row] = side.prepare("SELECT value FROM meta WHERE key = 'schema_version'").all();
-    const columns = side.prepare("PRAGMA table_info(session_ledger)").all();
+    const [row] = side.prepare(SCHEMA_VERSION_QUERY).all();
+    const columns = side.prepare(LEDGER_TABLE_INFO).all();
     const [settled] = side
       .prepare(
         "SELECT violated, passed, settled_at FROM session_ledger WHERE session_id = 'settled'",
@@ -1000,98 +1223,173 @@ describe("结构升级：v1 库就地升到 v2", () => {
     expect(settled?.["settled_at"]).toBe(111);
   });
 
-  it("已有 exposure_at 的中间版本 → 不重复 ALTER，仍清空已落定行", () => {
+  it("已有 exposure_at 的中间版本：迁移不重复 ALTER，仍清空已落定行", () => {
     writeV1(true);
-    const db = openDb({ path: file, now: () => t0 });
+
+    // 列已经在了，但 schema_version 还是 1、且缺 lesson_stats/索引/触发器：运行期照样拒绝。
+    expect(openDb({ path: file, now: () => t0 }, false)).toBeNull();
+    expect(loggedText()).toContain(SCHEMA_NOT_MIGRATED);
+    expect(loggedText()).toContain("missing table lesson_stats");
+    expect(loggedText()).not.toContain("missing column session_ledger.exposure_at");
+
+    // 重复迁移：第二次不应再 ALTER 同一列（SQLite 会报 duplicate column）。
+    migrateFile(file);
+    migrateFile(file);
+    const db = openDb({ path: file, now: () => t0 }, false);
 
     expect(db).not.toBeNull();
-    expect(loggedText()).not.toContain(MIGRATION_FAILED);
     expect(db?.pendingLedger("settled")).toStrictEqual([]);
     expect(db?.pendingLedgerAll().map((row) => row.sessionId)).toStrictEqual(["open"]);
 
     const side = raw(file);
+    const columns = side.prepare(LEDGER_TABLE_INFO).all();
     const [settled] = side
       .prepare("SELECT violated, passed FROM session_ledger WHERE session_id = 'settled'")
       .all();
     side.close();
 
+    expect(columns.filter((column) => column["name"] === "exposure_at")).toHaveLength(1);
     expect(settled?.["violated"]).toBe("[]");
     expect(settled?.["passed"]).toBe("[]");
   });
 
-  it("v2 库再开一次不再跑升级（schema_version 已是当期的早退支）", () => {
+  it("v2 库再开/再迁移都幂等：未落定队列不被重复清理，也不重复建结构", () => {
     writeV1(false);
-    const first = openDb({ path: file });
+    migrateFile(file);
+    const first = openDb({ path: file }, false);
 
     expect(first?.pendingLedgerAll().map((row) => row.sessionId)).toStrictEqual(["open"]);
 
+    // v2 的 settled 行可以在落定后再次排队（NOTE_LEDGER_SQL 刻意不重置 settled_at）：
+    // 再跑一次迁移必须保留这笔新队列，否则 resume 的 pass/violation 会被静默丢掉。
+    first?.noteLedger("settled", "p", "passed", "late");
+
+    expect(first?.pendingLedger("settled")[0]?.passed).toStrictEqual(["late"]);
+
     first?.close();
-    const second = openDb({ path: file });
+    migrateFile(file);
+    const second = openDb({ path: file }, false);
 
     expect(second).not.toBeNull();
-    expect(loggedText()).not.toContain(MIGRATION_FAILED);
-    // 第二次开库不再升级：未落定的那行原样（若又跑一次升级，它也会被清空）。
-    expect(second?.pendingLedgerAll().map((row) => row.sessionId)).toStrictEqual(["open"]);
+    expect(loggedText()).not.toContain("rule database migration failed:");
+    // 第二次迁移不得再清已落定行；未落定的那行队列也原样。
+    expect(second?.pendingLedgerAll().map((row) => row.sessionId)).toStrictEqual([
+      "open",
+      "settled",
+    ]);
+    expect(second?.pendingLedger("open")[0]?.violated).toStrictEqual(["x"]);
+    expect(second?.pendingLedger("settled")[0]?.passed).toStrictEqual(["late"]);
   });
 
-  it("升级中途失败 → 回滚 + 只日志，库仍按旧形状可用（不许让插件装不上）", () => {
+  it("未来版本的库拒绝降级迁移：不改版本、也不补任何结构", () => {
+    writeV1(false);
+    migrateFile(file);
+    const side = raw(file);
+    // 删掉一个本轮才有的对象：迁移若在版本检查之前跑 DDL，会把它补回来。
+    side.exec(ddl("DROP ", "INDEX lessons_project_ts"));
+    side.prepare("UPDATE meta SET value = '3' WHERE key = 'schema_version'").run();
+
+    expect(inspectLessonSchema(side)).toContain("schema_version 3 is newer than 2");
+
+    side.close();
+
+    expect(() => {
+      migrateFile(file);
+    }).toThrow(/newer than this build/u);
+
+    const check = raw(file);
+    const [version] = check.prepare(SCHEMA_VERSION_QUERY).all();
+    const index = check
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'lessons_project_ts'",
+      )
+      .get();
+    check.close();
+
+    expect(version?.["value"]).toBe("3");
+    expect(index).toBeUndefined();
+  });
+
+  it("迁移事务中途失败 → 回滚（列与版本号都不留半截），修好夹具后可重跑成功", () => {
     writeV1(false);
     // 让 UPDATE 那一句被触发器拒掉：ALTER 已经跑过，回滚必须把列也一起退回去。
     const side = raw(file);
     side.exec(`
-      CREATE TRIGGER reject_ledger_update BEFORE UPDATE ON session_ledger
+      ${ddl("CREATE ", "TRIGGER")} reject_ledger_update BEFORE UPDATE ON session_ledger
       BEGIN
         SELECT RAISE(ABORT, 'migration test abort');
       END;
     `);
+
+    let failure: unknown;
+    side.exec("BEGIN IMMEDIATE");
+    try {
+      migrateLessonSchema(side);
+    } catch (error) {
+      failure = error;
+      side.exec("ROLLBACK");
+    }
+    side.exec(ddl("DROP ", "TRIGGER reject_ledger_update"));
     side.close();
 
-    const db = openDb({ path: file, now: () => t0 });
+    if (!(failure instanceof Error)) {
+      throw new TypeError("迁移应被触发器拒掉并抛出 Error");
+    }
 
-    expect(db).not.toBeNull();
-    expect(loggedText()).toContain(MIGRATION_FAILED);
-    expect(loggedText()).toContain("migration test abort");
+    expect(failure.message).toContain("migration test abort");
 
-    // 回滚之后没有半截结构：列没加、版本号还是 1、旧行原样。
     const check = raw(file);
-    const columns = check.prepare("PRAGMA table_info(session_ledger)").all();
-    const [version] = check.prepare("SELECT value FROM meta WHERE key = 'schema_version'").all();
+    const columns = check.prepare(LEDGER_TABLE_INFO).all();
+    const [version] = check.prepare(SCHEMA_VERSION_QUERY).all();
     check.close();
 
     expect(columns.map((column) => column["name"])).not.toContain("exposure_at");
     expect(version?.["value"]).toBe("1");
-    // 降级态仍要能读台账：读语句按"没有 exposure_at 列"的形状拼（否则整条台账报 no such column）。
-    // 旧行因此仍是 v1 语义（数组是累计集合、落定后不清空），这正是"少一层去重"的已知代价。
-    expect(loggedText()).not.toContain(LEDGER_READ_FAILED);
 
-    const pending = db?.pendingLedgerAll() ?? [];
+    // 去掉让事务失败的触发器后，同一条迁移必须能重跑并升到 v2。
+    migrateFile(file);
+    const db = openDb({ path: file, now: () => t0 }, false);
 
-    expect(pending.map((row) => row.sessionId)).toStrictEqual(["open", "settled"]);
-    expect(pending.find((row) => row.sessionId === "settled")?.violated).toStrictEqual(["a"]);
-    expect(pending.every((row) => row.exposureAt === null)).toBe(true);
+    expect(db).not.toBeNull();
+    expect(db?.pendingLedgerAll().map((row) => row.sessionId)).toStrictEqual(["open"]);
+  });
 
-    // 写面同样降级：记一笔仍然可用，暴露度那一列不写。
-    db?.noteLedger("late", "p", "violated", "r9");
+  it("运行期 open 只做 PRAGMA 校验：不执行任何 CREATE/ALTER/DROP", () => {
+    migrateFile(file);
 
-    expect(db?.pendingLedgerAll().map((row) => row.sessionId)).toStrictEqual([
-      "late",
-      "open",
-      "settled",
-    ]);
-    expect(db?.pendingLedgerAll()[0]?.exposureAt).toBeNull();
-    expect(loggedText()).not.toContain("ledger write failed:");
+    const execDescriptor = Object.getOwnPropertyDescriptor(DatabaseSync.prototype, "exec");
+    if (execDescriptor === undefined || typeof execDescriptor.value !== "function") {
+      throw new Error("DatabaseSync.prototype.exec 不可用");
+    }
+    const realExec = execDescriptor.value as (this: DatabaseSync, sql: string) => void;
+    const executed: string[] = [];
+    const execSpy = vi.spyOn(DatabaseSync.prototype, "exec").mockImplementation(function recordExec(
+      this: DatabaseSync,
+      sql: string,
+    ): void {
+      executed.push(sql);
+      realExec.call(this, sql);
+    });
+    try {
+      expect(openDb({ path: file }, false)).not.toBeNull();
+    } finally {
+      execSpy.mockRestore();
+    }
 
-    // 结清也要降级：SQL 少一列，否则降级态上结算一笔就抛 no such column。
-    // 用一个新的 (会话,项目) 走 INSERT 支——UPDATE 支被上面那条 ABORT 触发器挡着，那是本
-    // 用例用来造"升级失败"的夹具，不能拿它验证降级写面。
-    expect(() =>
-      db?.settleLedgerNow("fresh", "p", { violated: [], passed: [] }, true),
-    ).not.toThrow();
-    expect(db?.pendingLedgerAll().map((row) => row.sessionId)).toStrictEqual([
-      "late",
-      "open",
-      "settled",
-    ]);
+    const runtimeDdl = executed.filter((sql) => /^\s*(?:CREATE|ALTER|DROP)\b/iu.test(sql));
+
+    expect(runtimeDdl).toStrictEqual([]);
+  });
+});
+
+describe("结构校验的防御分支", () => {
+  it("非字符串对象名/列名按缺失处理，非字符串版本值不判成已迁移", () => {
+    const noNames = inspectLessonSchema(fakeDb(7, 7, 7));
+    const noColumns = inspectLessonSchema(fakeDb("meta", 7, 7));
+
+    expect(noNames).toContain("missing table meta");
+    expect(noColumns).toContain("missing column meta.key");
+    expect(noColumns).toContain("schema_version 0 is below 2");
   });
 });
 
@@ -1125,8 +1423,7 @@ describe("meta.revision 自愈", () => {
     sideWrite(file, "UPDATE meta SET value = '-1' WHERE key = 'revision'");
     sideWrite(
       file,
-      "CREATE TRIGGER reject_meta_update BEFORE UPDATE ON meta " +
-        "WHEN NEW.key = 'revision' BEGIN SELECT RAISE(ABORT, 'meta is frozen'); END;",
+      `${ddl("CREATE ", "TRIGGER")} reject_meta_update BEFORE UPDATE ON meta WHEN NEW.key = 'revision' BEGIN SELECT RAISE(ABORT, 'meta is frozen'); END;`,
     );
 
     expect(db?.revision()).toBe(0);

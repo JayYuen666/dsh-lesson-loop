@@ -11,8 +11,8 @@
   <a href="https://www.npmjs.com/package/@jayyuen66/dsh-lesson-loop"><img src="https://img.shields.io/npm/d18m/@jayyuen66/dsh-lesson-loop?style=flat-square" alt="npm downloads (total)" /></a>
   <a href="https://github.com/JayYuen666/dsh-lesson-loop/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/JayYuen666/dsh-lesson-loop/ci.yml?branch=main&style=flat-square&label=ci" alt="ci" /></a>
   <img src="https://img.shields.io/badge/license-MIT-4c1?style=flat-square" alt="MIT" />
-  <img src="https://img.shields.io/badge/node-%5E24.22.3%7C%7C%3E%3D26.13.1-4c1?style=flat-square&logo=nodedotjs&logoColor=white" alt="node" />
-  <img src="https://img.shields.io/badge/dsh-%5E0.2.3--alpha.3-658EFF?style=flat-square" alt="dsh" />
+  <img src="https://img.shields.io/badge/node-%3E%3D24.22.3-4c1?style=flat-square&logo=nodedotjs&logoColor=white" alt="node" />
+  <img src="https://img.shields.io/badge/dsh-%5E0.2.3--alpha.4-658EFF?style=flat-square" alt="dsh" />
   <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/powered_by_dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white" alt="powered by dsh" /></a>
 </p>
 
@@ -28,26 +28,6 @@
 </p>
 
 **一条用于 [dsh](https://github.com/deepseek-ai/deepseek-harness) 的自进化回路：守卫插件上报到同一条教训总线，规则库由人工裁定，armed 规则注入到所属项目的每个新会话。**
-
-## <img src="https://api.iconify.design/lucide/file-text.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 目录
-
-- [ 目录](#-目录)
-- [ 它做什么](#-它做什么)
-  - [规则如何判定](#规则如何判定)
-- [ 安装](#-安装)
-  - [ shared 的版本下限](#-shared-的版本下限)
-- [ 确认它真的在工作](#-确认它真的在工作)
-- [ 它不提供什么](#-它不提供什么)
-- [ 在 dsh 里启用](#-在-dsh-里启用)
-- [ 教训总线](#-教训总线)
-- [ 设置项](#-设置项)
-- [ 对外接口](#-对外接口)
-- [ 数据与隐私](#-数据与隐私)
-- [ 已知边界](#-已知边界)
-- [ 常见问题](#-常见问题)
-- [ 开发](#-开发)
-- [ 反馈](#反馈)
-- [ 许可](#-许可)
 
 ## <img src="https://api.iconify.design/lucide/shield.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 它做什么
 
@@ -74,14 +54,14 @@ dsh plugin --profile web add @jayyuen66/dsh-lesson-loop
 
 卸载用 `dsh plugin --profile web remove @jayyuen66/dsh-lesson-loop`。本包在公共 npm registry 上，所以安装不需要凭据。
 
-- **Node.js `^24.22.3 || >=26.13.1`、宿主 `dsh` 在滚动的 `^0.2.3-alpha.3` 窗口上。** 插件自己的下限是 `engines.node`（`^24.22.3 || >=26.13.1`），这一档逐字取自宿主：`0.2.3` 线从 `alpha.2` 起每一版宿主都声明这条范围（Node 25 不在其中），写别的范围等于承诺一个宿主起不来的运行环境。宿主读取的版本要求是 `engines.dsh`（`^0.2.3-alpha.3`），而且它**单独决定**——这个字段在时，`evaluatePluginCompatibility` 从不看 `@deepseek-ai/dsh*` 这批 peer。按装载门判定谓词（`app-boot` 的 `satisfies`，带 `includePrerelease: true`）逐版本推得：`0.2.0-rc.2`、`0.2.1-rc.5`、`0.2.2-alpha.3`、`0.2.2-rc.1` 与 `0.2.2-rc.2` 到 `0.2.2-rc.4` 被拒，`0.2.3-alpha.3` 与更晚的 `0.2.x` 通过，`0.3.0` 及以后被拒。支持窗口是滚动的：本包在发布时把窗口内的每个已发布宿主版本逐版取证，窗口滚动后重新取证，不把这一句里的版本号当长期承诺。
-- **按约定，`dependencies` 下不放任何 `@deepseek-ai/*`。** profile 以 `nodeLinker: hoisted` 与 `autoInstallPeers: false` 安装，那里放一个宿主包就会变成真实的第二份副本；`@deepseek-ai/dsh-tools` 曾在宿主 `0.2.2` 线用普通 `Symbol` 给调度器做键（该键在 `0.2.3` 源码里已移除），于是那个 profile 里**每一次原生工具调用都抛错**，而构建、类型检查与覆盖率一直全绿。按值导入的宿主包——`host.js` 的 `schemastery`、`@deepseek-ai/dsh-brand` 与 `@deepseek-ai/dsh-home-paths`，Remote 命名空间的 `@deepseek-ai/dsh-typert-protocol`，以及 shared 的文本模块（`internal/tool/text`）值导入的 `@deepseek-ai/dsh-output-retention`——都是必需 peer，并在 `devDependencies` 里按同一个精确钉版再写一份，好让打包器把它们外部化，而不是内联官方函数体；`test/publish-manifest.test.ts` 把这两半都钉住（含本仓用到的 shared 子路径产物里的值导入面）。产物由 `prepack` 重建，从不提交。
+- **Node.js `>=24.22.3`、宿主 `dsh` 在滚动的 `^0.2.3-alpha.4` 窗口上。** 插件自己的下限是 `engines.node`；宿主只读 `engines.dsh` 并**单独裁决**，预发布参与比较，`0.3.0` 及以后被拒。不支持窗口的宿主需要显式担责的授权（`allow-version … --accept-risk`）。支持窗口是滚动的：本包在发布时把窗口内的每个已发布宿主版本逐版取证，窗口滚动后重新取证，不把这一句里的版本号当长期承诺。
+- **`dependencies` 下不放任何 `@deepseek-ai/*`，按值导入的宿主包放 `peerDependencies` 与 `devDependencies`。** 理由与两半的钉法见 `test/publish-manifest.test.ts`；产物由 `prepack` 重建，从不提交。
 
 ### <img src="https://api.iconify.design/lucide/arrow-down-to-line.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> shared 的版本下限
 
 如果你的 profile 用 pnpm `overrides` 把 `@jayyuen66/dsh-plugin-shared` 钉在某个版本，那个钉住的值必须不低于本包声明的版本。钉得更低就会装到一份缺少运行期所导入名字的副本，宿主起来时报 `N entries did not activate` 并附一句 `does not provide an export named ...`——包装得上、永远不加载，而任何单仓 CI 都看不见。
 
-bundle 顺序也会决定这件事：alpha.3 起，多个 bundle 插入同名 `dsh-plugin-shared` 行时，由 `dsh.profile.bundles` 里最靠前且声明该依赖的 bundle 决定加载哪份。请让最终拿到的那份不低于本包声明的版本；混装新旧插件时先统一升级。 本版起的客户端样式表（`meta.stylesheets`）、`ProgressBar` 与保存回路的 `useInvalidFields.clear({ guard })` 需要 shared `0.3.3` 或更晚；`^0.3.1` / `^0.3.2` 的范围只为兼容旧插件，发布与单仓 CI 请以 `0.3.3` 作为实际下限。
+bundle 顺序也会决定这件事：alpha.3 起，多个 bundle 插入同名 `dsh-plugin-shared` 行时，由 `dsh.profile.bundles` 里最靠前且声明该依赖的 bundle 决定加载哪份。请让最终拿到的那份不低于本包声明的版本；混装新旧插件时先统一升级。 本版起的客户端样式表（`meta.stylesheets`）、`ProgressBar` 与保存回路的 `useInvalidFields.clear({ guard })` 需要 shared `0.3.4` 或更晚（九仓的 `scripts/gates.mjs` 从 0.3.4 才导出的 `./tool/gates` 取门禁引擎）；`^0.3.1` / `^0.3.2` 的范围只为兼容旧插件，发布与单仓 CI 请以 `0.3.4` 作为实际下限。
 
 ## <img src="https://api.iconify.design/lucide/circle-check.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 确认它真的在工作
 
@@ -102,19 +82,9 @@ bundle 顺序也会决定这件事：alpha.3 起，多个 bundle 插入同名 `d
 
 ## <img src="https://api.iconify.design/lucide/plug.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 在 dsh 里启用
 
-- `dsh.bundle.patch` 指向 `cordis.patch.yml`，里面有一条 `- id: dsh-plugin-shared` 供应行（必须保持开启；停用后卡片会失去 shared 组件供应），再加一条 `- id: lesson-loop`、`name: "@jayyuen66/dsh-lesson-loop"`。让宿主去扫描 client 半的是**裸包名**。卡片组件来自 shared 的客户端行，以 `@jayyuen66/dsh-plugin-shared/client` 外置；宿主模块表提供 `react`、`zod` 与这条 shared 供应。
-- **一个条目，一份 `Config`。** 设置命名空间就是条目 id；开关、阈值与卡片的证据页大小共用同一段、同一枚 revision。规则库**不是**配置字段：规则、教训流水与会话结算台账同住 `$DSH_HOME/data/lesson-loop/lesson-loop.db` 这一个 SQLite 库。旧 patch 里残留的 `rules:` 数组只会被读取一次——库为空时导入，**不回写**；字段已从 schema 摘除，所以数据库丢失时它是最后一份手工备份。
-- `settings` 是唯一插件级硬依赖。`timer` / `commands` / `systemPrompt` / `llm` 可选：缺一个只让对应能力消失，插件照常装载。
-- 卡片的数据那一栏在 apply fiber 上无条件安装，所以即使宿主的 web 层到得晚，它也在。
-- `locale/en.json` / `locale/zh.json` 提供插件页的 `meta.title`、`meta.description` 与 `meta.detail`；详情页英文读 `docs/DETAIL.md`、中文读 `docs/DETAIL.zh.md`。README 不是那一页的来源。
-- 部署默认值写在注册行的 `config:` 上（卡片值 > 行 `config` > schema 默认值）；配置不合法只让这个条目的 fiber 失败。
-- 不兼容的宿主按精确版本逐条授权，绝不靠放宽范围：
-
-```sh
-dsh plugin --profile web allow-version @jayyuen66/dsh-lesson-loop@<version> --dsh-version <exact running host version> --accept-risk
-```
-
-`version-exemptions` 列出这些授权，`revoke-version` 撤销其中一条；`--dsh-version` 必须等于运行中宿主自报的版本。
+- 组合包补丁含一条 `- id: dsh-plugin-shared` 供应行（必须保持开启，停用后设置卡失去组件供应）与一条 `- id: lesson-loop`。设置命名空间就是条目 id。
+- 规则库不是配置字段：规则、教训流水与会话结算台账同住 `$DSH_HOME/data/lesson-loop/lesson-loop.db`。旧 patch 的 `rules:` 数组只在库为空时导入一次，不回写。
+- `settings` 是唯一硬依赖；`timer` / `commands` / `systemPrompt` / `llm` 可选，缺一个只让对应能力消失。插件页文案与详情文档来自 `locale/` 与 `docs/DETAIL*.md`。
 
 ## <img src="https://api.iconify.design/lucide/cable.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 教训总线
 
@@ -133,53 +103,35 @@ dsh plugin --profile web allow-version @jayyuen66/dsh-lesson-loop@<version> --ds
 
 ## <img src="https://api.iconify.design/lucide/sliders-horizontal.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 设置项
 
-设置项位于插件详情页的 **lesson-loop** 卡片上，卡片就是它们的配置说明：每个可见字段按用途分组，并带一行跟随宿主语言的提示。默认值、取值范围与改动影响都留在卡片里，这份 README 不再维护第二份字段清单，避免两处说法漂移。
+设置项位于插件详情页的 **lesson-loop** 卡片，卡片就是配置说明：每个可见字段按用途分组、带一行跟随宿主语言的提示，默认值、范围与影响以卡片为准。
 
-命名空间是条目 id `lesson-loop`，四个开关默认都是 `true`。`enabled` 是总开关：关闭后不上报、不注入、没有常驻段、不做退出清算，`/lessons-digest` 拒绝执行，周期衰减也暂停。`reportEnabled` 只是教训入口开关，只控制 `report()` 与 `/lessons-digest`；`pass()` 记账和退出清算随 `enabled`。`injectEnabled` 控制按项目向根会话注入规则，切入工作树或压缩后会刷新且不重复；`sectionEnabled` 控制与项目无关的常驻 systemPrompt 段。
+命名空间是条目 id `lesson-loop`。`enabled` 是总开关（关闭后不上报、不注入、不做退出清算，`/lessons-digest` 拒绝执行）；`reportEnabled` 只控制 `report()` 与 `/lessons-digest`，`pass()` 记账随 `enabled`；`injectEnabled` 控制按项目注入规则，`sectionEnabled` 控制常驻 systemPrompt 段。卡片值在下一个事件或回合重新读取，无需重启。达到 `promoteThreshold` 只把候选标记为待评审，只有人工 `arm` 会写入 `armed`。
 
-通过设置卡写入的值会在下一个事件或回合重新读取，无需重启宿主。达到 `promoteThreshold` 只把候选标记为待评审；只有人工 `arm` 动作会写入 `armed`。规则列表不是设置表格：动作逐卡执行，彻底删除只对已归档或被拒的卡开放，并需第二次确认。
+下面三枚部署值没有卡片控件，写在 `lesson-loop` 注册行的 `config:` 块，重启生效：
 
-下面三枚部署值没有标为 volatile，因此卡片上没有对应控件。把它们写进 `lesson-loop` 注册行的 `config:` 块，然后重启宿主。
-
-| 配置值             | 默认值     | 取值范围 | 作用                                                                                            |
-| ------------------ | ---------- | -------- | ----------------------------------------------------------------------------------------------- |
-| `digestTimeoutMs`  | `120000`   | ≥ 1000   | 一次 `/lessons-digest` 模型请求的墙钟上限，单位为毫秒。                                         |
-| `decayIntervalMs`  | `86400000` | ≥ 1000   | 周期衰减间隔，单位为毫秒；上一轮结束后才安排下一轮。                                            |
-| `maxInjectedRules` | `50`       | 0–1000   | 每个会话最多注入多少条 armed 规则。设上限时保留最新的规则；`0` 表示不设上限。规则正文绝不截断。 |
-
-## <img src="https://api.iconify.design/lucide/network.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 对外接口
-
-官方 Typert Remote 命名空间 `lessonLoopRules` 上的五个方法。
-
-| 方法                  | 入参                         | 回执                                                                                                                       |
-| --------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `stats()`             | —                            | `{ ok: true, …counters, …config summary, rules }`；规则投影带着派生的 `undeterminable` 标记，且**不带** `evidence` 正文    |
-| `rules(request)`      | `{ project? }`               | `{ ok: true, rules }`；`project` 不是字符串就按缺省读，也就是全量规则库                                                    |
-| `lessons(request)`    | `{ project?, limit? }`       | `{ ok: true, count, lessons }`；`limit` 缺省、不是有限数或 ≤ 0 时取默认 50 条，显式值封顶 500                              |
-| `ruleDetail(request)` | `{ id, cursor? }`            | `{ ok: true, id, evidence, nextCursor }`，或 `{ ok: false, error, status }`；页大小取 `evidencePageSize`（5–100，默认 20） |
-| `ruleAction(request)` | `{ id, action, statement? }` | `{ ok: true, id, action }`，或 `{ ok: false, error, status }`                                                              |
-
-- `action` 必须是那七个白名单值之一（`arm` / `reject` / `demote` / `archive` / `edit` / `revive` / `delete`）；`statement` 只由 `arm` 与 `edit` 读取，会被 trim，空白串按「没给」处理。`delete` 只对已归档或被拒的卡开放，且是彻底删除——界面会二次确认。生效正文超过 `maxStatementChars` 时回 `{ ok: false, status: 400 }`，库不动。
-- 拒绝回执里的 `status` 是**保留下来的语义码，不是 HTTP 状态**：缺字段或动作不在白名单是 400，未知的卡片是 404，规则库拒绝写到磁盘是 500（带 `rules-not-persisted`）。
-- 读方法在宿主读取接口失败时回 `{ ok: false, error, status: 500 }`；`error` 是本地化文案，原始异常留在宿主日志里。这里的 500 是「这次没读到」，不是请求写错了。
-- 读数是拉的，不是推的：打开面板时、保存之后、每次人工动作之后各一次。这里没有轮询循环，也没有客户端墙钟。
+| 配置值 | 默认值 | 取值范围 | 作用 |
+| --- | --- | --- | --- |
+| `digestTimeoutMs` | `120000` | ≥ 1000 | 一次 `/lessons-digest` 模型请求的墙钟上限（毫秒）。 |
+| `decayIntervalMs` | `86400000` | ≥ 1000 | 周期衰减间隔（毫秒）；上一轮结束后才安排下一轮。 |
+| `maxInjectedRules` | `50` | 0–1000 | 每个会话最多注入多少条 armed 规则；`0` 表示不设上限。规则正文绝不截断。 |
 
 ## <img src="https://api.iconify.design/lucide/lock.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 数据与隐私
 
-| 规则     | 内容                                                                                                                                                                                                                       |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 写盘     | `$DSH_HOME/data/lesson-loop/lesson-loop.db`（SQLite、WAL）存规则、教训流水与会话台账，另有 `-wal` / `-shm` 兄弟文件。旧 `cache/lesson-loop/events.jsonl` 导入一次后改名 `events.jsonl.bak`；旧 `rules:` 数组只导入、不回写 |
-| 网络     | 本包没有自己的网络调用。`/lessons-digest` 经宿主 `llm` 服务把本会话的人工差评与该项目的近期教训交给当前默认模型——那个模型在外网时，这些内容就出域了                                                                        |
-| 保留     | 教训记录在数据库里保留完整 `detail`；`lessons()` 读取接口下发前截到 400 字。`maxLessonsBytes` 按 UTF-8 字节约束 SQLite 里的教训流水，不约束规则库与上下文                                                                  |
-| 证据收敛 | 规则卡的 `evidence` 是唯一例外：过长的 detail 截断并补省略号，每张卡只留最近的若干行；写入磁盘时收敛一次，读取投影再按 400 字与整页字符预算收敛一次。`signature` 与计数器一律不裁                                          |
-| 并发     | SQLite `BEGIN IMMEDIATE` 写事务加 `meta.revision` 比较交换；WAL、`synchronous=NORMAL`、5 秒 busy timeout                                                                                                                   |
-| 语言     | host 侧文案随官方 locale 偏好走；已落库的规则正文是用户数据，永不改写                                                                                                                                                      |
+| 规则     | 内容                                                                                                                                                                                                                                                                                  |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 写盘     | `$DSH_HOME/data/lesson-loop/lesson-loop.db`（SQLite、WAL）存规则、教训流水与会话台账，另有 `-wal` / `-shm` 兄弟文件。旧 `cache/lesson-loop/events.jsonl` 导入一次后改名 `events.jsonl.bak`；旧 `rules:` 数组只导入、不回写                                                            |
+| 网络     | 本包没有自己的网络调用。`/lessons-digest` 经宿主 `llm` 服务把本会话的人工差评与该项目的近期教训交给当前默认模型——那个模型在外网时，这些内容就出域了                                                                                                                                   |
+| 保留     | 教训记录在数据库里保留完整 `detail`；`lessons()` 读取接口下发前截到 400 字。`maxLessonsBytes` 按 UTF-8 字节约束 SQLite 里的教训流水，不约束规则库与上下文；调低后会在构造与每次设置变更时立即裁掉已有行。会话台账只保留最近 10,000 条已结算且队列为空的行，未结算的行永不裁           |
+| 证据收敛 | 规则卡的 `evidence` 是唯一例外：过长的 detail 截断并补省略号，每张卡只留最近的若干行；写入磁盘时收敛一次（settings CAS 与 SQLite 写路径），读取投影再按 400 字与整页字符预算收敛一次。蒸馏幂等键另按每卡最近 32 个批次单独保留，不随 5 条证据窗口被挤掉。`signature` 与计数器一律不裁 |
+| 并发     | SQLite `BEGIN IMMEDIATE` 写事务加 `meta.revision` 比较交换；WAL、`synchronous=NORMAL`、5 秒 busy timeout                                                                                                                                                                              |
+| 语言     | host 侧文案随官方 locale 偏好走；已落库的规则正文是用户数据，永不改写                                                                                                                                                                                                                 |
 
 ## <img src="https://api.iconify.design/lucide/triangle-alert.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 已知边界
 
 - **没有任何东西自动升格**——一条自行 arm 的规则会把一次噪音上报变成永久指令。
-- **不可判定的规则不收敛**：没有干净命中就没有分母，只有人工能退掉它，而注入上限让这一批规则不进上下文。
+- **不可判定的规则不收敛**：没有干净命中就没有分母，只有人工能退掉它。注入上限只保留最新的 armed 规则，不可判定的卡仍会占名额，直到人工处置。
 - **子代理会话被跳过**——再注入一次会让子代理在一批没见过的规则上被计成暴露。
+- **候选卡不会自动过期**——归档 / 拒绝都是人工动作；每卡证据上限约束的是单卡体量，不是候选卡总数。
 - **卡片是拉取式的**，所以跨重连缓存下来的值按设计就是旧的。
 - **证据正文不进卡片**：`lessons()` 读取接口可以带回一条教训的 `detail`，长度截到 400 字，而卡片只渲染签名与计数器。
 - **没有机器翻译**：规则正文与证据是用户数据。
@@ -201,12 +153,13 @@ dsh plugin --profile web allow-version @jayyuen66/dsh-lesson-loop@<version> --ds
 
 ```sh
 pnpm install
-pnpm run check   # 类型检查 → lint → client 构建 → host 构建 → 类型 → 测试 → 格式
+pnpm run check   # check:pre（门禁，只要源码）→ client 构建 → host 构建 → 测试 → check:post（覆盖率、装配）
+pnpm run check:ci  # 同一条链去掉末尾 check:post —— CI 跑的就是这条；装配证据要真起宿主（721M），由本地 record --live 现取现写
 ```
 
 - `test/` 按「桩看不见的那类缺陷」分层：单元测试驱动存储与纯函数；`test/integration/` 驱动真实的 cordis 与 loader，于是服务交出、兄弟条目 `inject` 的解析、激活顺序与舱壁隔离都是量出来的，不是打桩模拟的。
 - 两道产物门：`test/build-host.test.ts` 让跨包导入保持为外部裸说明符，`test/dist-size.test.ts` 守住体积预算，于是被内联的依赖不会悄悄过关。`test/publish-manifest.test.ts` 守住发布形态——入口目标都被 `files` 覆盖、没有源文件当入口、`dependencies` 里没有宿主包、`dsh-*` 钉版精确且统一、注释与文档里没有日期。
-- 覆盖率阈值是四项指标都 100%，所以新加一个分支就要有一条能走到它的用例。
+- 覆盖率由 `coverage` 门要求四项指标都 100%，所以新加一个分支就要有一条能走到它的用例。
 
 ## 反馈
 

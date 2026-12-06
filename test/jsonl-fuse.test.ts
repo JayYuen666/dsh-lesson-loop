@@ -25,7 +25,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { appendUnderFuse } from "../lib/jsonl-fuse.ts";
+import { appendUnderFuse, trimUnderFuse } from "../lib/jsonl-fuse.ts";
 
 /** statSync 拦截开关：`armed` 时对 `file` 的第 3 次起 stat 谎报尺寸；`mode = "throw"` 抛错；
  *  `"grave-throw"` 只让 `<file>.*` 开头的墓碑路径抛错（接管验明正身那一次 stat）。 */
@@ -204,6 +204,17 @@ describe("jsonl-fuse", () => {
     assert.ok(text.endsWith(payloadOf({ a: 1 })), "本次追加照常落在文件尾");
   });
 
+  it("独立裁尾：没有新追加也按上限裁；0 = 不裁", () => {
+    const file = path.join(scratch, "trim-only.jsonl");
+    writeFileSync(file, `${OLD}${NEW}`);
+    trimUnderFuse(file, 0);
+    assert.equal(readFileSync(file, "utf8"), `${OLD}${NEW}`, "0 不设上限");
+    trimUnderFuse(file, 10);
+    const text = readFileSync(file, "utf8");
+    assert.ok(!text.includes(OLD), "超限的旧段被裁掉");
+    assert.ok(text.includes(NEW), "最新那段落盘");
+  });
+
   it("maxBytes = 0 → 永不截断（出厂默认那条承诺）", () => {
     const file = path.join(scratch, "unlimited.jsonl");
     writeFileSync(file, `${OLD}${NEW}`);
@@ -299,6 +310,16 @@ describe("jsonl-fuse", () => {
     // 读不到就补写：补写那次是真 fs 写，所以文件末尾一定有这一行。
     const tail = readFileSync(file, "utf8");
     assert.ok(tail.endsWith(payloadOf({ a: 1 })), "读不到文件不等于这一行在，必须补写");
+  });
+
+  it("陈旧锁但数据文件已被删：大小按 0 取基础阈值，追加照常重建", () => {
+    const file = path.join(scratch, "data-gone.jsonl");
+    const lock = `${file}.lock`;
+    writeFileSync(lock, "");
+    const past = new Date(Date.now() - 60_000);
+    utimesSync(lock, past, past);
+    appendUnderFuse(file, payloadOf({ a: 1 }), 10);
+    assert.equal(readFileSync(file, "utf8"), payloadOf({ a: 1 }));
   });
 
   it("陈旧锁但 stat 不到（锁在这一瞬被释放）→ 这一轮让位，追加照常", () => {

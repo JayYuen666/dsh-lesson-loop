@@ -138,6 +138,15 @@ export type RulesStore = Pick<
   "rules" | "rulesReadable" | "recentLessons" | "ruleAction" | "ruleDetail" | "isUndeterminable"
 >;
 
+/** 规则库这份读面是否可信：`rules()` 在 `usable:false` 时故意折成空数组，若不看这一位，
+ *  "库里有坏行"会被卡片显示成"0 条规则"。只有 detail 之前看了它是不够的——统计与列表
+ *  同样是读面，失败必须走同一条 500 回执。 */
+function assertRulesReadable(store: RulesStore): void {
+  if (!store.rulesReadable()) {
+    throw new Error("rule library is not readable");
+  }
+}
+
 /** events 流水读取接口的条数规则：缺省/≤0 取默认条数，显式请求封顶——事件流水只追加不
  *  修剪，"缺省 = 全量"会让一次调用把整份流水（含每条工具输出全文）序列化过网关，
  *  载荷随使用时长线性增长；而这枚读取接口挂在公开命名空间上，第三方客户端按默认参数
@@ -150,11 +159,12 @@ const MAX_LESSON_DETAIL_CHARS = 400;
 
 /** 证据一页下发正文的字符总预算。
  *
- *  为什么除了页大小还要有字节预算：页大小只管条数，一条证据的 detail 可以是整段工具输出
- *  （SQLite 写路径**不**做 capEvidence，库里确实可能有超长正文），一页 100 条上限拦不住
- *  体积。超出预算时这一页提前收口，`nextCursor` 指到真正发出去的下一条，翻页继续。 */
+ *  为什么除了页大小还要有字节预算：页大小只管条数，存量库里的旧行仍可能带超长正文
+ *  （写侧从 0.1.20 起在 SQLite 落盘前收敛，但已经在库里的数据不会自动重写），
+ *  一页 100 条上限拦不住体积。超出预算时这一页提前收口，`nextCursor` 指到真正发出去
+ *  的下一条，翻页继续。 */
 const MAX_EVIDENCE_PAGE_CHARS = 20_000;
-/** 单条证据 detail 的下发上限：与写侧（lib/rules-layout.ts 的 capEvidence）同量级，
+/** 单条证据 detail 的下发上限：与写侧（lib/rule-evidence.ts 的 capEvidence）同量级，
  *  避免"库里存量超长正文原样上网线"。 */
 const MAX_EVIDENCE_DETAIL_CHARS = 400;
 
@@ -195,8 +205,7 @@ interface EvidencePageProjection {
 /**
  * 证据页的读取侧投影：单条 detail 定长截断 + 整页字符预算。
  *
- * 为什么两样都要：写侧 capEvidence 只服务旧 settings-CAS 路径（见 lib/rules-layout.ts），
- * SQLite 写路径是 `JSON.stringify(card)` 直接落库，库里确实可能有超长 detail；只限条数时
+ * 为什么两样都要：写侧 capEvidence 只在**落盘那一刻**收敛，存量行不会被追改；只限条数时
  * 一页 100 条仍可能是数 MB，而卡片一次只渲染一屏。预算用尽即收口，`consumed` 交回给
  * 调用方做下一轮的 cursor——不吞条、不静默丢证据。
  */
@@ -233,18 +242,20 @@ export interface LessonRulesDeps {
  * 不可判定是「该不该由人处理」的判据（既不自动降级也不自动归档），必须带出去让人看到。
  */
 function ruleViewOf(store: RulesStore, rule: RuleCard): RuleView {
-  const { evidence: _evidence, ...rest } = rule;
+  // digestKeys 是写入侧的幂等簿记，不属于卡片投影：它既没有界面消费方，也会随蒸馏
+  // 次数增长，不能靠 rest 摊开静默带上网线。
+  const { evidence: _evidence, digestKeys: _digestKeys, ...rest } = rule;
   return { ...rest, undeterminable: store.isUndeterminable(rule) };
 }
 
 /**
  * 编译期钉子：RuleView 逐枚重述只防"改名/删字段"，而 ruleViewOf 用 rest 摊开——TS 对
  * spread 属性**不做**多余属性检查，RuleCard 将来新增的任何字段（体积大或含敏感内容的
- * 尤其危险）会被 `...rest` 静默带上网线。断言"除刻意剔除的 evidence 外，RuleCard 的
- * 键集 ⊆ RuleView 的键集"；失败时本类型是 never，下一行的赋值当场编译红——新增字段
- * 必须先在 rules-shape.ts 的 RuleView 里显式表态（投影或显式排除）。
+ * 尤其危险）会被 `...rest` 静默带上网线。断言"除刻意剔除的 evidence 与写入侧簿记
+ * digestKeys 外，RuleCard 的键集 ⊆ RuleView 的键集"；失败时本类型是 never，下一行的
+ * 赋值当场编译红——新增字段必须先在 rules-shape.ts 的 RuleView 里显式表态（投影或显式排除）。
  */
-type UnviewedCardKeys = Exclude<keyof RuleCard, keyof RuleView | "evidence">;
+type UnviewedCardKeys = Exclude<keyof RuleCard, keyof RuleView | "evidence" | "digestKeys">;
 export const noUnviewedCardKeys: [UnviewedCardKeys] extends [never] ? true : never = true;
 
 /**
@@ -327,6 +338,7 @@ export class LessonRulesService extends TypertRemoteService {
   public stats(): Record<string, unknown> {
     try {
       const rules = this.deps.store.rules();
+      assertRulesReadable(this.deps.store);
       return {
         // ok 写在展开之后：stats 快照对返回键没有约束，快照哪天带上 ok:false/error，
         // 一次正常轮询就会被卡片判成失败——成功码不许被展开覆盖。
@@ -347,6 +359,7 @@ export class LessonRulesService extends TypertRemoteService {
     try {
       const project = projectOf(request);
       const all = this.deps.store.rules();
+      assertRulesReadable(this.deps.store);
       const rules = (
         project === undefined ? all : all.filter((rule) => rule.project === project)
       ).map((rule) => ruleViewOf(this.deps.store, rule));

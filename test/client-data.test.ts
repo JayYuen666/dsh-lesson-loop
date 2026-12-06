@@ -14,7 +14,7 @@ import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import type { ReactNode } from "react";
 import { createElement } from "react";
-import { LlcCard } from "../src/client-entry.ts";
+import { LlcCard, RuleItem } from "../src/client-entry.ts";
 import type { CardSnapshot, RuleCardView } from "../src/client-entry.ts";
 import { UI_MESSAGES } from "../src/ui-messages.ts";
 import type { Translate } from "../src/ui-messages.ts";
@@ -416,6 +416,7 @@ function fetchStubOf(reply: (url: string) => Promise<unknown>): {
     calls.push({ url, init });
     return reply(url);
   };
+  // type-escape: 夹具只实现 fetch 的被调面并回固定应答，签名对不上完整 typeof fetch，不逃逸就得把被测代码的取用面改宽
   return { fetch: fake as unknown as typeof fetch, calls };
 }
 
@@ -955,5 +956,549 @@ describe("client 数据那一栏：分组懒渲染（每组一页 + 加载更多
       1,
       "候选组按钮消失，armed 组的还在（组间互不影响）",
     );
+  });
+});
+
+// ── 单条规则卡的动作/证据面（RuleItem 的状态迁移）──────────────────────────
+/** 按按钮文案找控件并点它（动作行与证据按钮都只以文案为锚点）。 */
+function clickText(tree: unknown, label: string): void {
+  const found = allProps(tree).filter(
+    (props) => typeof props.onClick === "function" && textOf(props.children) === label,
+  );
+  assert.equal(found.length, 1, `卡面应有且只有一枚「${label}」按钮`);
+  (expectItem(found[0], `找不到「${label}」按钮`).onClick as () => void)();
+}
+
+/** 规则卡正文编辑框（升格草稿）。 */
+function textareaOf(tree: unknown): NodeProps {
+  const found = allProps(tree).filter((props) => props.className === "dsu-input dsu-textarea");
+  assert.equal(found.length, 1, "编辑态应有且只有一个 statement 文本框");
+  return expectItem(found[0], "找不到 statement 文本框");
+}
+
+interface ActionRecord {
+  id: string;
+  action: string;
+  statement?: string;
+}
+
+/** 规则卡的动作读取器：记录每一次动作，回执可控。 */
+const ACTION_OK = { ok: true } as const;
+
+function readerWithActions(
+  records: ActionRecord[],
+  reply: { ok?: boolean; error?: string } = ACTION_OK,
+  detail?: RulesReader["ruleDetail"],
+): RulesReader {
+  return {
+    stats: async () => ({}),
+    rules: async () => ({ ok: true, rules: [] }),
+    lessons: async () => ({ ok: true, count: 0, lessons: [] }),
+    ruleAction: async (id, action, statement) => {
+      records.push({ id, action, ...(statement === undefined ? {} : { statement }) });
+      return reply as never;
+    },
+    ruleDetail: detail ?? (async () => ({ ok: true, id: "x", evidence: [], nextCursor: null })),
+  };
+}
+
+interface RuleMount {
+  tree: () => ReactNode;
+  settle: () => Promise<void>;
+}
+
+/** 挂单条规则卡；onDone 收集回调，setBusy 不驱动宿主（本层只验卡内状态机）。 */
+function mountRule(
+  rule: RuleCardView,
+  reader: RulesReader | undefined,
+  done: { ok: boolean; message?: string }[] = [],
+): RuleMount {
+  return mount(RuleItem as never, {
+    t: tZh,
+    rule,
+    rulesRemote: reader,
+    busy: false,
+    onDone: (ok: boolean, message?: string): void => {
+      done.push({ ok, ...(message === undefined ? {} : { message }) });
+    },
+    setBusy: (): void => undefined,
+  });
+}
+
+describe("client 规则卡：候选/armed/退休状态的动作按钮", () => {
+  beforeEach(resetHooks);
+
+  it("candidate：第一次确认打开编辑框，改完再次确认才发 arm（带草稿正文）", async () => {
+    const records: ActionRecord[] = [];
+    const done: { ok: boolean; message?: string }[] = [];
+    const card = mountRule(ruleRow({ status: "candidate" }), readerWithActions(records), done);
+
+    clickText(card.tree(), UI_MESSAGES.zh.btnArmConfirm);
+    const editor = textareaOf(card.tree());
+    (editor.onChange as (event: { target: { value: string } }) => void)({
+      target: { value: "人工改写后的正文" },
+    });
+    clickText(card.tree(), UI_MESSAGES.zh.btnArmConfirmEditing);
+    await card.settle();
+
+    assert.deepEqual(records, [{ id: "rule-1", action: "arm", statement: "人工改写后的正文" }]);
+    assert.deepEqual(done, [{ ok: true, message: "" }]);
+  });
+
+  it("candidate：驳回与归档各发一笔；armed：停用与归档各发一笔", async () => {
+    const candidate: ActionRecord[] = [];
+    const candidateCard = mountRule(ruleRow({ status: "candidate" }), readerWithActions(candidate));
+    clickText(candidateCard.tree(), UI_MESSAGES.zh.btnDismiss);
+    await candidateCard.settle();
+    clickText(candidateCard.tree(), UI_MESSAGES.zh.btnArchive);
+    await candidateCard.settle();
+
+    const armed: ActionRecord[] = [];
+    const armedCard = mountRule(ruleRow({ status: "armed" }), readerWithActions(armed));
+    clickText(armedCard.tree(), UI_MESSAGES.zh.btnDemote);
+    await armedCard.settle();
+    clickText(armedCard.tree(), UI_MESSAGES.zh.btnArchive);
+    await armedCard.settle();
+
+    assert.deepEqual(candidate, [
+      { id: "rule-1", action: "reject" },
+      { id: "rule-1", action: "archive" },
+    ]);
+    assert.deepEqual(armed, [
+      { id: "rule-1", action: "demote" },
+      { id: "rule-1", action: "archive" },
+    ]);
+  });
+
+  it("rejected/archived：revive 直接发；delete 第一击只进确认态，第二击才发", async () => {
+    const records: ActionRecord[] = [];
+    const card = mountRule(ruleRow({ status: "rejected" }), readerWithActions(records));
+
+    clickText(card.tree(), UI_MESSAGES.zh.btnRevive);
+    await card.settle();
+    assert.deepEqual(records, [{ id: "rule-1", action: "revive" }]);
+
+    clickText(card.tree(), UI_MESSAGES.zh.btnDelete);
+    assert.deepEqual(records.length, 1, "第一击只进确认态，不得发删除请求");
+    assert.ok(card.tree() !== null);
+    clickText(card.tree(), UI_MESSAGES.zh.btnDeleteConfirm);
+    await card.settle();
+    assert.deepEqual(records, [
+      { id: "rule-1", action: "revive" },
+      { id: "rule-1", action: "delete" },
+    ]);
+  });
+
+  it("动作回执 ok:false → onDone(false, 服务侧文案)；抛错 → 本地化兜底并只把原文打进 console", async () => {
+    const rejected: ActionRecord[] = [];
+    const rejectedDone: { ok: boolean; message?: string }[] = [];
+    const rejectedCard = mountRule(
+      ruleRow({ status: "candidate" }),
+      readerWithActions(rejected, { ok: false, error: "服务侧拒绝" }),
+      rejectedDone,
+    );
+    clickText(rejectedCard.tree(), UI_MESSAGES.zh.btnDismiss);
+    await rejectedCard.settle();
+    assert.deepEqual(rejectedDone, [{ ok: false, message: "服务侧拒绝" }]);
+
+    const error = vi.spyOn(console, "error").mockReturnValue(undefined);
+    const thrown: RulesReader = {
+      ...readerWithActions([]),
+      ruleAction: async () => {
+        throw new Error("gateway/internal: boom");
+      },
+    };
+    const thrownDone: { ok: boolean; message?: string }[] = [];
+    const thrownCard = mountRule(ruleRow({ status: "candidate" }), thrown, thrownDone);
+    clickText(thrownCard.tree(), UI_MESSAGES.zh.btnDismiss);
+    await thrownCard.settle();
+    assert.deepEqual(thrownDone, [{ ok: false, message: UI_MESSAGES.zh.actionFailed }]);
+    assert.match(error.mock.calls.map(String).join("\n"), /rule action failed/u);
+    error.mockRestore();
+  });
+
+  it("没有远程通道：动作与证据都出本地化兜底，不抛到渲染路径", async () => {
+    const done: { ok: boolean; message?: string }[] = [];
+    const card = mountRule(ruleRow({ status: "candidate" }), undefined, done);
+    clickText(card.tree(), UI_MESSAGES.zh.btnDismiss);
+    await card.settle();
+    clickText(card.tree(), UI_MESSAGES.zh.btnEvidence);
+    await card.settle();
+    assert.deepEqual(done, [
+      { ok: false, message: UI_MESSAGES.zh.actionFailed },
+      { ok: false, message: UI_MESSAGES.zh.evidenceUnavailable },
+    ]);
+  });
+});
+
+describe("client 规则卡：证据时间线", () => {
+  beforeEach(resetHooks);
+
+  it("展开拉第一页、加载更多按 cursor 追加；空页出说明", async () => {
+    const pages = [
+      {
+        ok: true as const,
+        id: "rule-1",
+        evidence: [{ ts: 1_700_000_000_000, source: "manual" as const, detail: "第一条证据" }],
+        nextCursor: 5,
+      },
+      {
+        ok: true as const,
+        id: "rule-1",
+        evidence: [{ ts: 1_700_000_100_000, source: "manual" as const, detail: "第二条证据" }],
+        nextCursor: null,
+      },
+    ];
+    const cursors: (number | undefined)[] = [];
+    const reader = readerWithActions([], { ok: true }, async (_id, cursor) => {
+      cursors.push(cursor);
+      return expectItem(pages[cursor === undefined ? 0 : 1], "证据页夹具缺失");
+    });
+    const card = mountRule(ruleRow({ status: "armed" }), reader);
+    clickText(card.tree(), UI_MESSAGES.zh.btnEvidence);
+    await card.settle();
+    assert.ok(card.tree() !== null);
+    assert.ok(allProps(card.tree()).some((props) => textOf(props.children).includes("第一条证据")));
+    clickText(card.tree(), UI_MESSAGES.zh.evidenceMore);
+    await card.settle();
+    assert.deepEqual(cursors, [undefined, 5]);
+    assert.ok(allProps(card.tree()).some((props) => textOf(props.children).includes("第二条证据")));
+    assert.equal(
+      allProps(card.tree()).some((props) => textOf(props.children) === UI_MESSAGES.zh.evidenceMore),
+      false,
+      "nextCursor 为 null 后不再出加载更多",
+    );
+  });
+
+  it("空证据出 evidenceEmpty；失败回执与抛错分别落到 onDone", async () => {
+    const emptyCard = mountRule(ruleRow(), readerWithActions([]));
+    clickText(emptyCard.tree(), UI_MESSAGES.zh.btnEvidence);
+    await emptyCard.settle();
+    assert.ok(
+      allProps(emptyCard.tree()).some(
+        (props) => textOf(props.children) === UI_MESSAGES.zh.evidenceEmpty,
+      ),
+    );
+
+    resetHooks();
+    const failedDone: { ok: boolean; message?: string }[] = [];
+    const failedCard = mountRule(
+      ruleRow(),
+      readerWithActions(
+        [],
+        { ok: true },
+        async () => ({ ok: false, error: "证据读失败", status: 500 }) as never,
+      ),
+      failedDone,
+    );
+    clickText(failedCard.tree(), UI_MESSAGES.zh.btnEvidence);
+    await failedCard.settle();
+    assert.deepEqual(failedDone, [{ ok: false, message: "证据读失败" }]);
+
+    const error = vi.spyOn(console, "error").mockReturnValue(undefined);
+    resetHooks();
+    const thrownDone: { ok: boolean; message?: string }[] = [];
+    const thrownCard = mountRule(
+      ruleRow(),
+      readerWithActions([], { ok: true }, async () => {
+        throw new Error("gateway/internal: detail");
+      }),
+      thrownDone,
+    );
+    clickText(thrownCard.tree(), UI_MESSAGES.zh.btnEvidence);
+    await thrownCard.settle();
+    assert.deepEqual(thrownDone, [{ ok: false, message: UI_MESSAGES.zh.evidenceFailed }]);
+    assert.match(error.mock.calls.map(String).join("\n"), /rule detail failed/u);
+    error.mockRestore();
+  });
+});
+
+describe("client 规则卡：状态分组与已拒绝/归档区", () => {
+  beforeEach(resetHooks);
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("五种状态都分组；无效 id 被过滤、只有 id 的行补默认、recurrences 保留", async () => {
+    const rows = [
+      ruleRow({ id: "cand", status: "candidate" }),
+      ruleRow({ id: "arm", status: "armed" }),
+      ruleRow({ id: "dem", status: "demoted" }),
+      ruleRow({ id: "rej", status: "rejected", recurrences: 2 }),
+      ruleRow({ id: "arc", status: "archived" }),
+      { id: "" },
+      { id: "bare", status: "candidate", createdAt: 0 },
+    ];
+    vi.stubGlobal("fetch", fetchStubOf(async () => jsonResponse(statsBody({ rules: rows }))).fetch);
+    const card = mount(
+      LlcCard as never,
+      cardProps(READY, async () => true),
+    );
+    await card.settle();
+
+    assert.equal(cardCountOf(card.tree()), 4, "无效 id 被过滤；未展开的退休区不渲染");
+    assert.ok(card.text().includes("?"), "createdAt 0 走 fmtDay 的兜底占位");
+    assert.ok(card.text().includes(UI_MESSAGES.zh.sectionRetired), "退休区标题在");
+
+    // 退休区分组默认收起；点按钮展开后出现 archived/rejected 卡。
+    clickText(card.tree(), `${UI_MESSAGES.zh.sectionRetired}（2）`);
+    assert.equal(cardCountOf(card.tree()), 6, "退休区展开后两张都渲染");
+  });
+
+  it("stats 回包不是对象 → 当作空载荷，不抛错", async () => {
+    const card = mount(LlcCard as never, {
+      ...cardProps(READY, async () => true),
+      rulesRemote: {
+        ...readerFromFetch(),
+        // type-escape: 故意造非对象漂移回包，验证 parseStatsValue 守卫
+        stats: async () => [] as unknown as Record<string, unknown>,
+      },
+    });
+    await card.settle();
+    assert.equal(card.text().includes(UI_MESSAGES.zh.rulesLoading), false);
+  });
+});
+
+describe("client 主卡片：无通道、保存异常与动作成功回灌", () => {
+  beforeEach(resetHooks);
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("没有 rulesRemote：首轮统计落本地化兜底，不把卡片卡在 loading", async () => {
+    const props = cardProps(READY, async () => true);
+    delete (props as { rulesRemote?: unknown }).rulesRemote;
+    const card = mount(LlcCard as never, props);
+    await card.settle();
+    assert.ok(card.text().includes(UI_MESSAGES.zh.statsUnavailable));
+  });
+
+  it("stats 回包 ok:false 且没有 error → 用本地化 statsUnavailable", async () => {
+    const card = mount(LlcCard as never, {
+      ...cardProps(READY, async () => true),
+      rulesRemote: {
+        ...readerFromFetch(),
+        stats: async () => ({ ok: false }),
+      },
+    });
+    await card.settle();
+    assert.ok(card.text().includes(UI_MESSAGES.zh.statsUnavailable));
+  });
+
+  it("保存抛错：busy 复位、错误条带原文、草稿保留", async () => {
+    vi.stubGlobal("fetch", fetchStubOf(async () => jsonResponse(statsBody())).fetch);
+    const card = mount(
+      LlcCard as never,
+      cardProps(READY, async () => {
+        throw new Error("disk full");
+      }),
+    );
+    await card.settle();
+    (controlOf(card.tree(), "enabled").onClick as () => void)();
+    (controlOf(card.tree(), "save").onClick as () => void)();
+    await card.settle();
+    assert.ok(card.text().includes(`${UI_MESSAGES.zh.saveFailed}disk full`));
+    assert.equal(controlOf(card.tree(), "save").disabled, false, "失败后仍可重试");
+  });
+
+  it("保存没有草稿时直接返回（不发 mutate）", async () => {
+    vi.stubGlobal("fetch", fetchStubOf(async () => jsonResponse(statsBody())).fetch);
+    const calls: unknown[] = [];
+    const card = mount(
+      LlcCard as never,
+      cardProps(READY, async (...args) => {
+        calls.push(args);
+        return true;
+      }),
+    );
+    await card.settle();
+    (controlOf(card.tree(), "save").onClick as () => void)();
+    await card.settle();
+    assert.deepEqual(calls, []);
+  });
+
+  it("动作成功 → onDone(true) 重新拉 stats；动作失败无文案时用 actionFailed", async () => {
+    const armed = ruleRow({ id: "arm", status: "armed" });
+    const fetchStub = fetchStubOf(async (url) =>
+      url === ACTION_CALL
+        ? jsonResponse({ ok: true, id: "arm", action: "demote" })
+        : jsonResponse(statsBody({ rules: [armed] })),
+    );
+    vi.stubGlobal("fetch", fetchStub.fetch);
+    const card = mount(
+      LlcCard as never,
+      cardProps(READY, async () => true),
+    );
+    await card.settle();
+    const before = fetchStub.calls.length;
+    clickText(card.tree(), UI_MESSAGES.zh.btnDemote);
+    await card.settle();
+    assert.ok(fetchStub.calls.length > before, "动作成功后重新拉 stats");
+    assert.equal(fetchStub.calls.filter((call) => call.url === STATS_CALL).length >= 2, true);
+  });
+});
+
+describe("client 规则卡：同一 tick 的重复触发与证据收起/再展开", () => {
+  beforeEach(resetHooks);
+
+  it("动作在途时第二次点击直接丢弃（同一 tick 连点只发一笔）", async () => {
+    const gate = new AbortController();
+    let calls = 0;
+    const reader: RulesReader = {
+      ...readerWithActions([]),
+      ruleAction: async () => {
+        calls += 1;
+        await once(gate.signal, "abort");
+        return { ok: true, id: "rule-1", action: "reject" } as never;
+      },
+    };
+    const done: { ok: boolean; message?: string }[] = [];
+    const card = mountRule(ruleRow({ status: "candidate" }), reader, done);
+    clickText(card.tree(), UI_MESSAGES.zh.btnDismiss);
+    clickText(card.tree(), UI_MESSAGES.zh.btnDismiss);
+    await card.settle();
+    assert.equal(calls, 1, "inflight 闸门拦住同 tick 的第二笔");
+    gate.abort();
+    await card.settle();
+    assert.deepEqual(done, [{ ok: true, message: "" }]);
+  });
+
+  it("证据在途时第二次点击丢弃；加载完收起再展开不再请求", async () => {
+    const gate = new AbortController();
+    const cursors: (number | undefined)[] = [];
+    const reader: RulesReader = {
+      ...readerWithActions([]),
+      ruleDetail: async (_id, cursor) => {
+        cursors.push(cursor);
+        await once(gate.signal, "abort");
+        return { ok: true, id: "rule-1", evidence: [], nextCursor: null };
+      },
+    };
+    const card = mountRule(ruleRow({ status: "armed" }), reader);
+    const evidence = allProps(card.tree()).find(
+      (props) =>
+        typeof props.onClick === "function" &&
+        textOf(props.children) === UI_MESSAGES.zh.btnEvidence,
+    );
+    assert.ok(evidence !== undefined, "证据按钮必须先渲染出来");
+    (evidence.onClick as () => void)();
+    (evidence.onClick as () => void)();
+    await card.settle();
+    assert.deepEqual(cursors, [undefined], "同 tick 的第二次展开不重复发请求");
+    gate.abort();
+    await card.settle();
+
+    // 收起（detailOpen true 的分支）再展开：detailLoaded 已置，不再请求。
+    clickText(card.tree(), UI_MESSAGES.zh.btnEvidence);
+    await card.settle();
+    clickText(card.tree(), UI_MESSAGES.zh.btnEvidence);
+    await card.settle();
+    assert.deepEqual(cursors, [undefined]);
+  });
+});
+
+describe("client 规则卡：字段漂移与 demoted 编辑", () => {
+  beforeEach(resetHooks);
+
+  it("非有限数、非数字串、非字符串 statusText、超范围时间都落兜底，不炸卡片", async () => {
+    const rows = [
+      {
+        id: "drift",
+        status: "unknown",
+        statusText: 7,
+        createdAt: Number.POSITIVE_INFINITY,
+        occurrences: "not-a-number",
+        project: 5,
+      },
+      { id: "big", status: "candidate", createdAt: 1e20 },
+      { id: "status-number", status: 7 },
+      { id: "status-custom", status: "paused" },
+    ];
+    const card = mount(LlcCard as never, {
+      ...cardProps(READY, async () => true),
+      rulesRemote: {
+        ...readerFromFetch(),
+        stats: async () => ({ ok: true, rules: rows }),
+      },
+    });
+    await card.settle();
+    assert.equal(cardCountOf(card.tree()), 4);
+    assert.ok(card.text().includes("?"), "unknown 的 statusText 与超范围时间都落 ?");
+  });
+
+  it("demoted 卡也可打开正文编辑；动作文案走 btnReject", () => {
+    const card = mountRule(ruleRow({ status: "demoted" }), readerWithActions([]));
+    clickText(card.tree(), UI_MESSAGES.zh.btnArmConfirm);
+    textareaOf(card.tree());
+    assert.ok(
+      allProps(card.tree()).some((props) => textOf(props.children) === UI_MESSAGES.zh.btnReject),
+    );
+  });
+
+  it("动作回执 ok:false 且没有 error → onDone(false, actionFailed)", async () => {
+    const done: { ok: boolean; message?: string }[] = [];
+    const card = mountRule(
+      ruleRow({ status: "candidate" }),
+      readerWithActions([], { ok: false }),
+      done,
+    );
+    clickText(card.tree(), UI_MESSAGES.zh.btnDismiss);
+    await card.settle();
+    assert.deepEqual(done, [{ ok: false, message: UI_MESSAGES.zh.actionFailed }]);
+  });
+});
+
+describe("client 数字字段：清空即 unset", () => {
+  beforeEach(resetHooks);
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("numberField 交回 undefined → 草稿记 unset，保存 ops 为 unset", async () => {
+    vi.stubGlobal("fetch", fetchStubOf(async () => jsonResponse(statsBody())).fetch);
+    const calls: { ops: readonly unknown[] }[] = [];
+    const card = mount(
+      LlcCard as never,
+      cardProps(READY, async (ops) => {
+        calls.push({ ops });
+        return true;
+      }),
+    );
+    await card.settle();
+    const control = controlOf(card.tree(), "evidencePageSize");
+    (control.onChange as (event: { target: { value: string } }) => void)({
+      target: { value: "" },
+    });
+    (controlOf(card.tree(), "save").onClick as () => void)();
+    await card.settle();
+    assert.deepEqual(calls[0]?.ops, [{ op: "unset", path: ["evidencePageSize"] }]);
+  });
+});
+
+describe("client 主卡片：保存抛出非 Error 值", () => {
+  beforeEach(resetHooks);
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("string(error) 分支把普通字符串也落到错误条", async () => {
+    vi.stubGlobal("fetch", fetchStubOf(async () => jsonResponse(statsBody())).fetch);
+    const card = mount(
+      LlcCard as never,
+      cardProps(READY, async () => {
+        // 网关层偶尔抛裸字符串（不是 Error）：错误条仍要显示它，不能显示 [object Object]。
+        // oxlint-disable-next-line eslint/no-throw-literal, typescript/only-throw-error -- 测试刻意抛非 Error
+        throw "plain failure";
+      }),
+    );
+    await card.settle();
+    (controlOf(card.tree(), "enabled").onClick as () => void)();
+    (controlOf(card.tree(), "save").onClick as () => void)();
+    await card.settle();
+    assert.ok(card.text().includes(`${UI_MESSAGES.zh.saveFailed}plain failure`));
   });
 });

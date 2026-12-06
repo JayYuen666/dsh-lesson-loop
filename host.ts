@@ -738,7 +738,7 @@ async function observeSessionEvents(
     try {
       observation?.[Symbol.dispose]?.();
     } catch {
-      // 释放是尽力而为：读窗已经交回，不能因为归还失败把命令变成异常。
+      // gates-allow: 释放是尽力而为：读窗已经交回，不能因为归还失败把命令变成异常
     }
   }
 }
@@ -960,6 +960,7 @@ async function runFragmentMigration(store: LessonStore): Promise<void> {
       console.info(`[lesson-loop] migrated ${merged} fragment rule(s) to stable signatures`);
     }
   } catch (error) {
+    // gates-allow: 启动迁移失败只告警并继续；宿主随后按库不可用回退介质，不能拒绝装载
     console.error(`[lesson-loop] fragment migration failed: ${errorText(error)}`);
   }
 }
@@ -976,6 +977,7 @@ async function runProjectKeyMigration(store: LessonStore): Promise<void> {
       );
     }
   } catch (error) {
+    // gates-allow: 启动迁移失败只告警并继续；键归一不是装载的必要条件
     console.error(`[lesson-loop] project key migration failed: ${errorText(error)}`);
   }
 }
@@ -1058,6 +1060,20 @@ function isConsumedLedger(args: {
   return (
     row !== null && row.settledAt !== null && row.violated.length === 0 && row.passed.length === 0
   );
+}
+
+/** 这个 (会话,项目) 的 exposure 是否已经在台账里计过。
+ *
+ *  内存的 settledSessions 有界（超过 WATCH_MAX_SESSIONS 丢最旧），被挤出去的会话再次
+ *  dispose 时 `markSettled` 会把它当首个边；只靠内存就会把 samples 再计一次。台账的
+ *  `exposure_at` 是持久真相源：只要旧行还在，就把这次的 exposure 关掉。台账行本身被
+ *  保留上限裁掉时仍会退回到内存判断（那是有界保留的已知代价）。 */
+function exposureAlreadyCounted(db: LessonDb | null, sessionId: string, project: string): boolean {
+  if (db === null) {
+    return false;
+  }
+  const row = db.ledgerRow(sessionId, project);
+  return row !== null && row.exposureAt !== null;
 }
 
 /** 把项目记进内存条目的已清算集合；entry 缺席（启动补算）时没有可落的集合。 */
@@ -1226,7 +1242,7 @@ async function settleSession(args: SettleSessionArgs): Promise<boolean> {
         project,
         bucket,
         ...(ledger === undefined ? {} : { ledger }),
-        countExposure,
+        countExposure: countExposure && !exposureAlreadyCounted(db, sessionId, project),
         alreadySettled,
       });
       if (!persisted) {
@@ -1487,6 +1503,7 @@ async function ensureInjection(runtime: ApplyRuntime, agent: StartAgent): Promis
       `[lesson-loop] injected ${shown} of ${armedCount} armed rule(s) for project ${project}${prior.logged ? " (replaces earlier digest)" : ""}`,
     );
   } catch (error) {
+    // gates-allow: 注入失败只告警，不能把一次消息处理变成命令异常
     console.error(`[lesson-loop] rule injection failed: ${errorText(error)}`);
   }
 }
@@ -2100,6 +2117,7 @@ function onDisposedSession(runtime: ApplyRuntime, sessionRaw: unknown): void {
       // `sessionEnded` 不外抛（内部吞错）；这一层兜"将来改出抛错"的意外，并把清算标记
       // 与台账条目还原——否则异常路径和写失败路径的恢复语义会分成两套。
       restoreOnFailure(false);
+      // gates-allow: 会话结束的清算失败已在上面还原标记；这里只交日志，避免和 recoverOnFailure 双出口
       console.error(`[lesson-loop] ${SESSION_ENDED_FAILURE_LABEL}: ${errorText(error)}`);
     }
   })();
@@ -2224,6 +2242,7 @@ async function decayOnce(runtime: ApplyRuntime): Promise<void> {
     }
     await store.runDecay();
   } catch (error) {
+    // gates-allow: 周期衰减失败下一轮再试；定时器回调不能把宿主拖进未处理拒绝
     console.error(`[lesson-loop] decay failed: ${errorText(error)}`);
   }
 }
@@ -2353,7 +2372,7 @@ export function apply(ctx: Context, config: Config): void {
           hasCachedPreference = true;
         }
       } catch {
-        // 这趟没读到：下次再试（不缓存失败态）。
+        // gates-allow: 设置服务未就绪是常态，这趟不缓存失败态，下次再试
       }
     }
     // 偏好已注册（装且投影出了 client-locale 那条）→ 设置优先。
