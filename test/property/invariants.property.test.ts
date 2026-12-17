@@ -2,7 +2,16 @@
 // 契约（脏计数不参与裁决、NUL 分隔、行首引用标记、白名单类别），不从实现派生。
 import { describe, it } from "vitest";
 import assert from "node:assert/strict";
-import fc from "fast-check";
+import {
+  assert as fcAssert,
+  constant as fcConstant,
+  constantFrom as fcConstantFrom,
+  integer as fcInteger,
+  oneof as fcOneof,
+  property as fcProperty,
+  string as fcString,
+  stringMatching as fcStringMatching,
+} from "fast-check";
 
 import { DEFAULT_DECAY, decayVerdict } from "../../lib/decay-policy.ts";
 import type { DecayPolicy } from "../../lib/decay-policy.ts";
@@ -48,17 +57,17 @@ function armedCard(overrides: {
 const QUOTE_MARK = "│ ";
 
 /** 脏计数的生成域：负数、NaN、小数、Infinity（与 isCleanCount 的四条否定逐条对应）。 */
-const dirtyCountArb = fc.oneof(
-  fc.integer({ min: -1000, max: -1 }),
-  fc.constant(Number.NaN),
-  fc.constant(1.5),
-  fc.constant(Number.POSITIVE_INFINITY),
+const dirtyCountArb = fcOneof(
+  fcInteger({ min: -1000, max: -1 }),
+  fcConstant(Number.NaN),
+  fcConstant(1.5),
+  fcConstant(Number.POSITIVE_INFINITY),
 );
 
 describe("decayVerdict 的裁决性质", () => {
-  it("脏计数（负/NaN/小数/Infinity）恒 keep——不参与任何裁决", () => {
-    fc.assert(
-      fc.property(dirtyCountArb, fc.integer({ min: 0, max: 50 }), (dirty, clean) => {
+  it("脏计数（负/NaN/小数/Infinity）恒 keep——不参与任何裁决", async () => {
+    await fcAssert(
+      fcProperty(dirtyCountArb, fcInteger({ min: 0, max: 50 }), (dirty, clean) => {
         for (const card of [
           armedCard({ violation: dirty, suppressed: clean }),
           armedCard({ violation: clean, suppressed: dirty }),
@@ -139,12 +148,12 @@ describe("fenceUntrusted 的定界性质", () => {
   /** 不含行终止符、不含行首结构符的干净正文（此域内 defuse 是恒等，oracle 可逐字比较）。 */
   const structuralLead =
     /^[│\s]*(?:\d{1,9}[.)、]|-{3,}|\*{3,}|_{3,}|={3,}|#{1,6}|\[lesson-loop\]|[-*+>](?=[ \t]))/iu;
-  const cleanLineArb = fc
-    .stringMatching(/^[a-z][a-z0-9 ,.;:]{0,30}$/u)
-    .filter((line) => !structuralLead.test(line));
+  const cleanLineArb = fcStringMatching(/^[a-z][a-z0-9 ,.;:]{0,30}$/u).filter(
+    (line) => !structuralLead.test(line),
+  );
   /** 行终止符全集（与模块开头注释写明的一致：LF/CRLF/孤立 CR/LS/PS/NEL/VT/FF；十六进制转义按
    *  lint 基线用大写）。 */
-  const terminatorArb = fc.constantFrom(
+  const terminatorArb = fcConstantFrom(
     "\n",
     "\r\n",
     "\r",
@@ -155,18 +164,18 @@ describe("fenceUntrusted 的定界性质", () => {
     "\u000C",
   );
 
-  it("任意行终止符都切行：每行都拿到引用标记，正文逐字保留", () => {
-    fc.assert(
-      fc.property(cleanLineArb, terminatorArb, cleanLineArb, (left, terminator, right) => {
+  it("任意行终止符都切行：每行都拿到引用标记，正文逐字保留", async () => {
+    await fcAssert(
+      fcProperty(cleanLineArb, terminatorArb, cleanLineArb, (left, terminator, right) => {
         const output = fenceUntrusted(`${left}${terminator}${right}`);
         assert.equal(output, `${QUOTE_MARK}${left}\n${QUOTE_MARK}${right}`);
       }),
     );
   });
 
-  it("单行干净正文 = 引用标记 + 原文（零截断）", () => {
-    fc.assert(
-      fc.property(cleanLineArb, (line) => {
+  it("单行干净正文 = 引用标记 + 原文（零截断）", async () => {
+    await fcAssert(
+      fcProperty(cleanLineArb, (line) => {
         assert.equal(fenceUntrusted(line), `${QUOTE_MARK}${line}`);
       }),
     );
@@ -181,11 +190,11 @@ describe("fenceUntrusted 的定界性质", () => {
 
 describe("parseDigestOutput 的容错性质", () => {
   /** 任意文本（含方括号、截断、噪声）。 */
-  const anyTextArb = fc.string({ maxLength: 200 });
+  const anyTextArb = fcString({ maxLength: 200 });
 
-  it("任意输入不抛；产出的候选类别全部在白名单内", () => {
-    fc.assert(
-      fc.property(anyTextArb, (text) => {
+  it("任意输入不抛；产出的候选类别全部在白名单内", async () => {
+    await fcAssert(
+      fcProperty(anyTextArb, (text) => {
         const result = parseDigestOutput(text);
         assert.equal(typeof result.parsed, "boolean");
         assert.ok(result.rejected >= 0);

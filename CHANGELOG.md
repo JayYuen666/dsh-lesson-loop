@@ -2,6 +2,14 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The deviations below are deliberate: version headings carry no release date (publish times are recorded by the registry — `npm view <package> time`), and a release may add sections beyond the standard six, such as `Not changed, deliberately`.
 
+## 0.1.21
+
+### 退役
+
+本包已并入 [`@jayyuen66/dsh-sentinel`](https://www.npmjs.com/package/@jayyuen66/dsh-sentinel)，成为它的教训段。
+本版没有运行期改动：只加 README 顶部横幅、跟上一句 locale 描述、抬一格版本号。
+新装请直接装 sentinel；已装本包的机器按 README 横幅里那三步换过去。
+
 ## 0.1.20
 
 ### alpha.4 宿主适配与运行期健壮性

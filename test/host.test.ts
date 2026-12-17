@@ -404,7 +404,9 @@ function makeCtx(
     observeSession: async (sessionId: unknown, options?: { projectionMode?: string }) => {
       ctx.observeCalls.push({ sessionId, options });
       return {
-        events: ctx.sessionEvents,
+        data: {
+          readEvents: async () => ctx.sessionEvents,
+        },
         [Symbol.dispose]() {
           ctx.disposeCalls += 1;
         },
@@ -1974,7 +1976,7 @@ describe("host：lesson-loop 的宿主半", () => {
       assert.equal(result?.kind, "success");
     });
 
-    it("observation.events 不是数组（契约外交付）→ 退空背景且类型上不被收窄成 any", async () => {
+    it("observation.data.readEvents 不是数组（契约外交付）→ 退空背景且类型上不被收窄成 any", async () => {
       const ctx = makeCtx();
       ctx.services["llm"] = {
         async *stream() {
@@ -1986,7 +1988,7 @@ describe("host：lesson-loop 的宿主半", () => {
         currentSelection: () => ({ provider: "p", model: "m" }),
       };
       ctx.services["sessionQuery"] = {
-        observeSession: async () => ({ events: "not-an-array" }),
+        observeSession: async () => ({ data: { readEvents: async () => "not-an-array" } }),
       };
       apply(ctx);
       const result = await ctx.command?.handler(digestInvocation());
@@ -2104,13 +2106,14 @@ describe("host：lesson-loop 的宿主半", () => {
 
     const ctx = makeCtx();
     apply(ctx);
-    // 建一个内存桶：卸载时 flushSessions 先逐桶清算、再补算台账残留。
-    await fireCreated(ctx, { session: { id: "s-rem", header: { cwd: GATE_PROJECT_CWD } } });
     // 毁掉规则表（旁路连接）⇒ 任何 commit 的 save 都被拒（settledOk(false)）：补算这一腿
-    // 不许打落定标记——打了就等于把这笔会话从待补清单里删掉。
+    // 不许打落定标记——打了就等于把这笔会话从待补清单里删掉。必须在首个 await 之前完成：
+    // 装载期补算在 fiber.await() 后的微任务里就会扫这笔台账，先 await 会让它先把行结清。
     const side = new DatabaseSync(dbFile);
     side.exec(ddl("DROP ", "TABLE rules"));
     side.close();
+    // 建一个内存桶：卸载时 flushSessions 先逐桶清算、再补算台账残留。
+    await fireCreated(ctx, { session: { id: "s-rem", header: { cwd: GATE_PROJECT_CWD } } });
     for (const dispose of ctx.effects) {
       dispose();
     }

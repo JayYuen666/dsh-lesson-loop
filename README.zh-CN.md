@@ -12,7 +12,7 @@
   <a href="https://github.com/JayYuen666/dsh-lesson-loop/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/JayYuen666/dsh-lesson-loop/ci.yml?branch=main&style=flat-square&label=ci" alt="ci" /></a>
   <img src="https://img.shields.io/badge/license-MIT-4c1?style=flat-square" alt="MIT" />
   <img src="https://img.shields.io/badge/node-%3E%3D24.22.3-4c1?style=flat-square&logo=nodedotjs&logoColor=white" alt="node" />
-  <img src="https://img.shields.io/badge/dsh-%5E0.2.3--alpha.4-658EFF?style=flat-square" alt="dsh" />
+  <img src="https://img.shields.io/badge/dsh-%5E0.3.0--rc.3-658EFF?style=flat-square" alt="dsh" />
   <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/powered_by_dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white" alt="powered by dsh" /></a>
 </p>
 
@@ -28,6 +28,11 @@
 </p>
 
 **一条用于 [dsh](https://github.com/deepseek-ai/deepseek-harness) 的自进化回路：守卫插件上报到同一条教训总线，规则库由人工裁定，armed 规则注入到所属项目的每个新会话。**
+
+> [!IMPORTANT]
+> 本包已并入 [`@jayyuen66/dsh-sentinel`](https://www.npmjs.com/package/@jayyuen66/dsh-sentinel)，成为它的教训段。新装请直接装 sentinel；本包仍然装得上，但不再接收功能改动。
+>
+> 换过去的顺序：装 sentinel → 从 profile 里移除本包 → 重启 dsh。
 
 ## <img src="https://api.iconify.design/lucide/shield.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 它做什么
 
@@ -54,14 +59,14 @@ dsh plugin --profile web add @jayyuen66/dsh-lesson-loop
 
 卸载用 `dsh plugin --profile web remove @jayyuen66/dsh-lesson-loop`。本包在公共 npm registry 上，所以安装不需要凭据。
 
-- **Node.js `>=24.22.3`、宿主 `dsh` 在滚动的 `^0.2.3-alpha.4` 窗口上。** 插件自己的下限是 `engines.node`；宿主只读 `engines.dsh` 并**单独裁决**，预发布参与比较，`0.3.0` 及以后被拒。不支持窗口的宿主需要显式担责的授权（`allow-version … --accept-risk`）。支持窗口是滚动的：本包在发布时把窗口内的每个已发布宿主版本逐版取证，窗口滚动后重新取证，不把这一句里的版本号当长期承诺。
+- **Node.js `>=24.22.3`、宿主 `dsh` 在滚动的 `^0.3.0-rc.3` 窗口上。** 插件自己的下限是 `engines.node`；宿主只读 `engines.dsh` 并**单独裁决**，预发布参与比较，窗口外的宿主被拒。不支持窗口的宿主需要显式担责的授权（`allow-version … --accept-risk`）。支持窗口是滚动的：本包在发布时把窗口内的每个已发布宿主版本逐版取证，窗口滚动后重新取证，不把这一句里的版本号当长期承诺。
 - **`dependencies` 下不放任何 `@deepseek-ai/*`，按值导入的宿主包放 `peerDependencies` 与 `devDependencies`。** 理由与两半的钉法见 `test/publish-manifest.test.ts`；产物由 `prepack` 重建，从不提交。
 
 ### <img src="https://api.iconify.design/lucide/arrow-down-to-line.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> shared 的版本下限
 
 如果你的 profile 用 pnpm `overrides` 把 `@jayyuen66/dsh-plugin-shared` 钉在某个版本，那个钉住的值必须不低于本包声明的版本。钉得更低就会装到一份缺少运行期所导入名字的副本，宿主起来时报 `N entries did not activate` 并附一句 `does not provide an export named ...`——包装得上、永远不加载，而任何单仓 CI 都看不见。
 
-bundle 顺序也会决定这件事：alpha.3 起，多个 bundle 插入同名 `dsh-plugin-shared` 行时，由 `dsh.profile.bundles` 里最靠前且声明该依赖的 bundle 决定加载哪份。请让最终拿到的那份不低于本包声明的版本；混装新旧插件时先统一升级。 本版起的客户端样式表（`meta.stylesheets`）、`ProgressBar` 与保存回路的 `useInvalidFields.clear({ guard })` 需要 shared `0.3.4` 或更晚（九仓的 `scripts/gates.mjs` 从 0.3.4 才导出的 `./tool/gates` 取门禁引擎）；`^0.3.1` / `^0.3.2` 的范围只为兼容旧插件，发布与单仓 CI 请以 `0.3.4` 作为实际下限。
+bundle 顺序也会决定这件事：alpha.3 起，多个 bundle 插入同名 `dsh-plugin-shared` 行时，由 `dsh.profile.bundles` 里最靠前且声明该依赖的 bundle 决定加载哪份。请让最终拿到的那份不低于本包声明的版本；混装新旧插件时先统一升级。 本版起的客户端样式表（`meta.stylesheets`）、`ProgressBar` 与保存回路的 `useInvalidFields.clear({ guard })` 需要 shared `0.3.4` 或更晚（九仓的 `scripts/gates.mjs` 从 0.3.4 才导出的 `./tool/gates` 取门禁引擎）；`^0.3.1` / `^0.3.2` 的范围只为兼容旧插件；本包经伞根 catalog 声明 `^0.3.6`，发布与单仓 CI 请以 `0.3.6` 作为实际下限。
 
 ## <img src="https://api.iconify.design/lucide/circle-check.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 确认它真的在工作
 
@@ -109,11 +114,11 @@ bundle 顺序也会决定这件事：alpha.3 起，多个 bundle 插入同名 `d
 
 下面三枚部署值没有卡片控件，写在 `lesson-loop` 注册行的 `config:` 块，重启生效：
 
-| 配置值 | 默认值 | 取值范围 | 作用 |
-| --- | --- | --- | --- |
-| `digestTimeoutMs` | `120000` | ≥ 1000 | 一次 `/lessons-digest` 模型请求的墙钟上限（毫秒）。 |
-| `decayIntervalMs` | `86400000` | ≥ 1000 | 周期衰减间隔（毫秒）；上一轮结束后才安排下一轮。 |
-| `maxInjectedRules` | `50` | 0–1000 | 每个会话最多注入多少条 armed 规则；`0` 表示不设上限。规则正文绝不截断。 |
+| 配置值             | 默认值     | 取值范围 | 作用                                                                    |
+| ------------------ | ---------- | -------- | ----------------------------------------------------------------------- |
+| `digestTimeoutMs`  | `120000`   | ≥ 1000   | 一次 `/lessons-digest` 模型请求的墙钟上限（毫秒）。                     |
+| `decayIntervalMs`  | `86400000` | ≥ 1000   | 周期衰减间隔（毫秒）；上一轮结束后才安排下一轮。                        |
+| `maxInjectedRules` | `50`       | 0–1000   | 每个会话最多注入多少条 armed 规则；`0` 表示不设上限。规则正文绝不截断。 |
 
 ## <img src="https://api.iconify.design/lucide/lock.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 数据与隐私
 
