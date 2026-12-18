@@ -195,10 +195,10 @@ function isTimerService(value: unknown): value is TimerFace {
  * 会话事件流的官方读取接口：`ctx.sessionQuery`（installed @deepseek-ai/dsh-session-query/
  * lib/types/index.d.ts 把它增强进 `Context`）的 `observeSession` 方法子集投影
  * （同文件 —— `observeSession(sessionId: SessionId, options?): Promise<SessionObservation>`）。
- * 本包只取这一位：`SessionObservation.events` 就是"该会话此刻的不可变事件切片"
- * （installed lib/types/observation.d.ts），替代已被官方标 `@deprecated` 的
- * `Session.snapshotEvents`（@deepseek-ai/dsh-session/lib/types/index.d.ts，
- * "new calls are prohibited"）。`SessionQueryEngine` 是 cordis `Service` 子类
+ * 本包只取这一位：`SessionObservation` 提供该会话此刻的不可变切片，事件正文经
+ * `observation.data.readEvents()` 异步读取（installed lib/types/observation.d.ts 与
+ * dsh-session-data/lib/types/data.d.ts），不读已弃用的 `SessionObservation.events`
+ * 或 `Session.snapshotEvents`。`SessionQueryEngine` 是 cordis `Service` 子类
  * （同文件 + private 字段 → 名义比较），故只 `Pick`，不取整类。
  */
 type SessionQueryFace = Pick<SessionQueryEngine, "observeSession">;
@@ -679,14 +679,14 @@ type SettledSessions = Map<string, true>;
  */
 type MessagesOf = () => LessonLoopMessages;
 
-/** 数组性判据（**不是** type predicate，故不产生收窄；理由见 observeSessionEvents 内注释）。 */
-function isArrayDelivery(value: unknown): boolean {
+/** 数组性判据：类型谓词维持官方 `readonly SessionEvent[]` 形状，避免退成 any[]。 */
+function isArrayDelivery(value: unknown): value is readonly SessionEvent[] {
   return Array.isArray(value);
 }
 
 /**
  * 取一场会话的事件流：官方 `ctx.sessionQuery.observeSession(sessionId)` 的
- * `observation.events`。
+ * `observation.data.readEvents()`（`SessionObservation.events` 已弃用，不再读取）。
  * 两个用途：蒸馏（`/lessons-digest` 的差评证据）与注入对账（当前工作目录折叠 + 本包
  * 上一份摘要是否还在面上，见 {@link foldCwd} 与 {@link priorDigestOf}）。
  * 三条降级路径一律回**空表**（宁可少背景，不可炸命令，语义与迁移前的 `readSessionEvents`
@@ -697,7 +697,7 @@ function isArrayDelivery(value: unknown): boolean {
  *  2. 拿不到 `SessionId`：本包的 {@link SessionLike} 只借官方键名、值域按边界收窄
  *     （`id?: Session["id"]`），递来的对象完全可能没有 id 或不是字符串。旧写法不需要这一步
  *     （它直接读对象上的方法），换成按 sessionId 查询后，这道理所应当是一道守卫。
- *  3. `observeSession` 抛错/拒绝（会话已卸载、存储读不出、取消信号命中）。
+ *  3. `observeSession` 抛错/拒绝（会话已卸载、存储读不出、取消信号命中）；或读事件本身失败。
  *
  * `SessionId` 的 `brand` 标记只能由 {@link brandString} 打上（`brandString<SessionId>` 是唯一
  * 合法构造口：这类类型没有 type-only 的构造方式，`as` 又被 typescript/no-unsafe-type-assertion 禁掉），
@@ -718,18 +718,17 @@ async function observeSessionEvents(
   }
   let observation: Awaited<ReturnType<SessionQueryFace["observeSession"]>> | undefined;
   try {
-    // 本包只读 events：`projectionMode: "none"` 避免宿主为整份日志算一遍全部投影。
+    // 本包只读事件：`projectionMode: "none"` 避免宿主为整份日志算一遍全部投影。
     observation = await queryRaw.observeSession(brandString<SessionId>(sessionId), {
       projectionMode: "none",
     });
-    // 交付判据只当**布尔**用，不经 `Array.isArray` 收窄：那条守卫会把官方
-    // `readonly SessionEvent[]`（installed dsh-session-query/lib/types/observation.d.ts）
-    // 塌成 `any[]`，类型信息当场作废并让返回值变成 unsafe return。数组性由这个不收窄的
-    // 判据挡住，返回的仍是官方形状。
-    if (!isArrayDelivery(observation.events)) {
+    // 数组性由类型谓词判据落到官方 `readonly SessionEvent[]` 形状；直接用 Array.isArray
+    // 会把返回收窄成 any[]，让下游退成 unsafe return。
+    const events: unknown = await observation.data.readEvents();
+    if (!isArrayDelivery(events)) {
       return [];
     }
-    return observation.events;
+    return events;
   } catch {
     return [];
   } finally {

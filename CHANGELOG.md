@@ -2,6 +2,29 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The deviations below are deliberate: version headings carry no release date (publish times are recorded by the registry — `npm view <package> time`), and a release may add sections beyond the standard six, such as `Not changed, deliberately`.
 
+## 0.1.21
+
+### 退役
+
+本包已并入 [`@jayyuen66/dsh-sentinel`](https://www.npmjs.com/package/@jayyuen66/dsh-sentinel)，成为它的教训段。
+新装请直接装 sentinel；已装本包的机器按 README 横幅里那三步换过去。
+
+### rc.3 宿主适配
+
+本版同时跟随 dsh `0.3.0-rc.3` 宿主线，并把 shared 下限经根 catalog 抬到 `^0.3.6`。
+
+### Changed
+
+- **宿主契约整组抬到 0.3.0-rc.3。** `engines.dsh` 与各 `@deepseek-ai/dsh-*` peer 窗口改为 `^0.3.0-rc.3`，开发钉版同步 `0.3.0-rc.3`；cordis / schemastery 随宿主族到 `4.2.1` / `3.20.1`，`fast-check` 到 `5.0.0`。两份 README 的徽章、宿主窗口与 shared 下限改为 `^0.3.6`。
+- **会话事件改读 `observation.data.readEvents()`。** `observeSessionEvents` 不再读取已弃用的 `observation.events`，改为等待 `observation.data.readEvents()` 并按数组谓词收窄为 `readonly SessionEvent[]`；读事件失败仍退空表，不阻塞命令。
+- **开发依赖补 `@deepseek-ai/dsh-session-data`。** 供 `host.ts` 的会话观察类型检查使用；`pnpm-workspace.yaml` 的 override 与锁文件同步。
+- **CI tarball 探针改用 `probe-install.mjs`。** 新增由伞根投影的 `probe-install.mjs`；CI 在一次性目录写 `.probe-install-ok` 后以 `npm ci` 按锁文件 integrity 安装 tarball，`tsconfig.build-scripts.json` 收入该文件。
+- **配置接上 shared。** `oxfmt.config.ts` 改用 shared 的 `definePackageOxfmtConfig({ ignorePatterns: [] })`（Markdown 与 jsonc 继续过 `fmt:check`）；两份 README 顶部加并入 sentinel 横幅，中英文 locale 描述补一句「已并入 @jayyuen66/dsh-sentinel 的教训段」。
+
+### Tests
+
+- 宿主测试的 `observeSession` 替身改为 `data.readEvents()`；属性测试适配 `fast-check` 5.0.0。
+
 ## 0.1.20
 
 ### alpha.4 宿主适配与运行期健壮性

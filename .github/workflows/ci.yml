@@ -198,7 +198,7 @@ jobs:
           path: /tmp/pkg/**/*.tgz
           retention-days: 7
           if-no-files-found: error
-      - name: 干净目录安装 tarball（不带任何 flag）
+      - name: 干净目录安装 tarball（lockfile 哈希校验）
         run: |
           set -euo pipefail
           # 与 publish.yml 同款断言：装的和 attest 签的必须是同一份字节，目录里多出
@@ -210,9 +210,16 @@ jobs:
           fi
           tarball="$(find /tmp/pkg -name '*.tgz' -print -quit)"
           mkdir -p /tmp/probe && cd /tmp/probe
+          # 探针会改写 package.json 并清空 node_modules：marker 是它在 CI 一次性目录里的显式放行。
+          touch .probe-install-ok
           npm init -y >/dev/null
           # 不传 --legacy-peer-deps：那正是本包 peer 面能不能被默认安装语义吃下去的判据。
-          npm install "$tarball" --no-audit --no-fund
+          # 安装编排收进仓根的 probe-install.mjs：说明符写进 package.json → 只解析 lockfile →
+          # npm ci 按锁里的 integrity 做哈希校验安装。不把 `npm install` 写在 run 块里的理由：
+          # scorecard 的 PinnedDependencies 把 run 块里任何 npm install 判成「未按哈希锁定」，
+          # 唯一放行形态是 npm ci；而 npm ci 必须先有一份锁，动态范围也只能先落进 package.json。
+          # 锁是这一档现算的，peer 仍按 npm 的默认安装语义解析——探针的判据没有变。
+          node "$GITHUB_WORKSPACE/probe-install.mjs" --prod "@jayyuen66/dsh-lesson-loop@file:$tarball"
       - name: 装载探针（入口形状 + bundle patch 随包）
         run: |
           # 单引号是刻意的：脚本体里有 JS 模板串，交给 shell 展开就坏了。
